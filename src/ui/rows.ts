@@ -114,25 +114,17 @@ export function harvestGroups(
         plant.objectType === 'TREE' ? id : `${plant.speciesKey}\n${plantLabel(plant, lang)}`;
       groups.set(key, [...(groups.get(key) ?? []), id]);
     }
-    const seen = new Map<string, number>();
-    const rows = [...groups.values()].flatMap((targetIds) => {
-      const plant = plan.plantById.get(targetIds[0] ?? '');
-      if (!plant) return [];
-      const label = plantLabel(plant, lang);
-      const n = (seen.get(label) ?? 0) + 1;
-      seen.set(label, n);
-      const result = row(label, targetIds, {
-        edible: plant.edible,
-        inSeason: plant.edible && ripe.has(plant.speciesKey),
-      });
-      return [{ result, label, n }];
-    });
-    // Two apple trees need telling apart; one does not.
-    for (const { result, label, n } of rows) {
-      if ((seen.get(label) ?? 0) > 1) result.label = `${label} ${n}`;
-    }
-    return rows
-      .map(({ result }) => result)
+    return [...groups.values()]
+      .flatMap((targetIds) => {
+        const plant = plan.plantById.get(targetIds[0] ?? '');
+        if (!plant) return [];
+        return [
+          row(plantLabel(plant, lang), targetIds, {
+            edible: plant.edible,
+            inSeason: plant.edible && ripe.has(plant.speciesKey),
+          }),
+        ];
+      })
       .sort(
         (a, b) =>
           Number(b.inSeason) - Number(a.inSeason) ||

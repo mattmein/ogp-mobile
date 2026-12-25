@@ -70,7 +70,7 @@ test('enters, changes and deletes a harvest, and hands the file out unharmed', a
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Datei sichern' }).click();
     const path = await (await download).path();
-    await page.getByRole('dialog').getByRole('button', { name: 'Schließen' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     return readFileSync(path, 'utf8');
   };
   const before = JSON.parse(readFileSync(PLAN, 'utf8'));
@@ -83,7 +83,6 @@ test('enters, changes and deletes a harvest, and hands the file out unharmed', a
   for (const plan of [before, after]) {
     delete plan.harvest_logs;
     delete plan.garden_journal_notes;
-    delete plan.metadata.modified;
   }
   expect(after).toEqual(before);
 

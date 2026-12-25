@@ -11,7 +11,7 @@ import {
   type JObject,
 } from './lossless';
 import { typeLabel } from './names';
-import { isDict, isNewerVersion, parsePlan, PlanFormatError } from './plan';
+import { isDict, isNewerVersion, PlanFormatError } from './plan';
 
 // -- words -----------------------------------------------------------------------
 
@@ -89,7 +89,7 @@ interface Species {
 }
 
 /** What the plan itself says about a plant or bed; empty where it says nothing. */
-function storedSpecies(plan: PlanModel, targetId: string): Species {
+export function storedSpecies(plan: PlanModel, targetId: string): Species {
   const plant = plan.plantById.get(targetId);
   const name = (plant ?? plan.bedById.get(targetId))?.name ?? '';
   return {
@@ -128,7 +128,7 @@ const FIELD_NAMES = Object.keys(FIELDS) as (keyof typeof FIELDS)[];
  * The note link does not count: the desktop cuts it when a new season starts, which is
  * no change a gardener could decide about.
  */
-const sameEntry = (a: HarvestEntry, b: HarvestEntry): boolean =>
+export const sameEntry = (a: HarvestEntry, b: HarvestEntry): boolean =>
   FIELD_NAMES.every((name) => a[name] === b[name]);
 
 function childObject(parent: JObject, key: string): JObject | undefined {
@@ -238,7 +238,7 @@ function deleteRecord(root: JObject, targetId: string, record: JObject): void {
   }
 }
 
-const recordId = (op: HarvestOp): string => (op.type === 'delete' ? op.base.id : op.entry.id);
+export const recordId = (op: HarvestOp): string => (op.type === 'delete' ? op.base.id : op.entry.id);
 
 /** Does the file already say what this change wants? */
 function isDone(op: HarvestOp, current: HarvestEntry | null): boolean {
@@ -246,23 +246,15 @@ function isDone(op: HarvestOp, current: HarvestEntry | null): boolean {
   return current !== null && (op.type === 'add' || sameEntry(current, op.entry));
 }
 
-/** Python's `datetime.now(UTC).isoformat()`, which leaves out a zero fraction. */
-const pythonIso = (now: Date): string =>
-  now.toISOString().replace('.000Z', '+00:00').replace('Z', '000+00:00');
-
 /**
  * Repeats the app's changes on the newest text of the plan (desktop: Add-, Edit- and
- * DeleteHarvestRecordCommand). Everything else in the file keeps its text. When no
+ * DeleteHarvestRecordCommand). Everything else in the file keeps its text, also
+ * `metadata.modified`: it names the desktop's last save (see `desktopSave`). When no
  * change was applied, `text` is the input itself. Throws `PlanWriteError` for a text the
  * app must not write to; without changes there is nothing to refuse, so a plan of a newer
  * desktop can still be shown.
  */
-export function applyOps(
-  text: string,
-  ops: HarvestOp[],
-  now: Date,
-  options: { force?: ReadonlySet<string> } = {},
-): { text: string; results: OpResult[] } {
+export function applyOps(text: string, ops: HarvestOp[]): { text: string; results: OpResult[] } {
   if (!ops.length) return { text, results: [] };
   const root = readRoot(text);
 
@@ -283,33 +275,61 @@ export function applyOps(
       addRecord(root, op, op);
       return { opId, outcome: 'applied' };
     }
-    const unchanged = current !== null && sameEntry(current, op.base);
-    if (!unchanged && !options.force?.has(opId)) return { opId, outcome: 'conflict', current };
-
-    if (op.type === 'delete') {
-      if (record) deleteRecord(root, targetId, record);
-    } else if (record) {
-      editRecord(root, record, op.entry, op.noteText);
-    } else {
-      addRecord(root, op, lostSpecies(root, text, targetId));
+    if (!record || !current || !sameEntry(current, op.base)) {
+      return { opId, outcome: 'conflict', current };
     }
+    if (op.type === 'delete') deleteRecord(root, targetId, record);
+    else editRecord(root, record, op.entry, op.noteText);
     return { opId, outcome: 'applied' };
   };
 
   const results = ops.map(apply);
-  if (!results.some((result) => result.outcome === 'applied')) return { text, results };
-  if (!root.has('metadata')) root.set('metadata', new Map());
-  const metadata = root.get('metadata');
-  if (metadata instanceof Map) metadata.set('modified', pythonIso(now));
-  return { text: stringifyLossless(root), results };
+  const isChanged = results.some((result) => result.outcome === 'applied');
+  return { text: isChanged ? stringifyLossless(root) : text, results };
 }
 
+// -- two versions of one plan --------------------------------------------------------
+
 /**
- * An edit does not carry the species. When its history went with the last entry, take it
- * from the plan again, or the totals would count the entry under an internal id.
+ * Names the desktop save a text goes back to: the desktop writes the time in
+ * microseconds with every save, and this app leaves it alone. Two texts with the same
+ * name differ in harvest entries only. Null when the text does not say.
  */
-function lostSpecies(root: JObject, text: string, targetId: string): Species {
-  const logs = childObject(root, 'harvest_logs');
-  if (logs?.has(targetId)) return { speciesKey: '', speciesName: '' };
-  return storedSpecies(parsePlan(text), targetId);
+export function desktopSave(text: string): string | null {
+  const { metadata } = JSON.parse(text) as Record<string, unknown>;
+  return (isDict(metadata) && str(metadata.modified)) || null;
 }
+
+/** `text` with the entries that `others` have and `before` did not, each as it is. */
+export function adoptEntries(text: string, before: string, others: string[]): string {
+  const root = readRoot(text);
+  const known = new Set([before, text].flatMap((version) => entryIds(readRoot(version))));
+  let isChanged = false;
+  for (const other of others.map(readRoot)) {
+    const notes = childObject(other, 'garden_journal_notes');
+    for (const [targetId, history] of childObject(other, 'harvest_logs') ?? []) {
+      if (!(history instanceof Map)) continue;
+      for (const record of recordsOf(history)) {
+        const id = record instanceof Map ? record.get('id') : null;
+        if (!(record instanceof Map) || typeof id !== 'string' || known.has(id)) continue;
+        known.add(id);
+        isChanged = true;
+        const own = ensureObject(ensureObject(root, 'harvest_logs'), targetId, () =>
+          new Map(history).set('records', []),
+        );
+        own.set('records', [...recordsOf(own), record]);
+        const noteId = str(record.get('journal_note_id'));
+        const note = notes?.get(noteId);
+        if (note) ensureObject(root, 'garden_journal_notes').set(noteId, note);
+      }
+    }
+  }
+  return isChanged ? stringifyLossless(root) : text;
+}
+
+const entryIds = (root: JObject): unknown[] =>
+  [...(childObject(root, 'harvest_logs')?.values() ?? [])].flatMap((history) =>
+    history instanceof Map
+      ? recordsOf(history).map((record) => (record instanceof Map ? record.get('id') : null))
+      : [],
+  );

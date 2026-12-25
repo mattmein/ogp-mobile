@@ -13,6 +13,7 @@ import {
 } from '../core/geometry';
 import { bedLabel, plantLabel } from '../core/names';
 import type { ActivityKind, Lang, PlanModel } from '../core/types';
+import { translator } from '../i18n';
 import { clampView, fitTo, panBy, type Size, toContent, useGestures, type View } from './gestures';
 import './planview.css';
 
@@ -29,10 +30,6 @@ export interface PlanViewProps {
   onSelect: (id: string | null) => void;
 }
 
-const TEXT = {
-  de: { plan: 'Gartenplan', in: 'Vergrößern', out: 'Verkleinern', fit: 'Einpassen' },
-  en: { plan: 'Garden plan', in: 'Zoom in', out: 'Zoom out', fit: 'Fit to screen' },
-};
 const PADDING = 26; // px around what is fitted
 const MAX_FIT = 3; // px per cm: a single pot does not fill the screen
 const MAX_SCALE = 12;
@@ -425,9 +422,9 @@ export function PlanView(props: PlanViewProps) {
   );
   const selected = front.find((d) => d.id && d.id === selectedId);
 
-  const words = TEXT[lang];
+  const t = translator(lang);
   const bed = focusBedId ? plan.bedById.get(focusBedId) : undefined;
-  const name = bed ? `${words.plan}: ${bedLabel(bed, lang)}` : words.plan;
+  const name = bed ? `${t('gardenPlan')}: ${bedLabel(bed, lang)}` : t('gardenPlan');
   return (
     <div class="pv" ref={root}>
       <svg
@@ -451,17 +448,17 @@ export function PlanView(props: PlanViewProps) {
       <ScaleBar scale={scale} />
       <div class="pv-buttons">
         <RoundButton
-          label={words.in}
+          label={t('zoomIn')}
           icon="M12 5v14M5 12h14"
           onClick={() => gestures.current?.zoomBy(1.6)}
         />
         <RoundButton
-          label={words.out}
+          label={t('zoomOut')}
           icon="M5 12h14"
           onClick={() => gestures.current?.zoomBy(1 / 1.6)}
         />
         <RoundButton
-          label={words.fit}
+          label={t('fit')}
           icon="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"
           onClick={() => fit(true)}
         />

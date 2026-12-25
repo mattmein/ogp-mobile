@@ -18,9 +18,9 @@ python tools/desktop_golden.py <desktop>  # test fixtures from the real desktop 
 ## Rules that must hold
 
 1. **Lossless.** Never write a plan through `JSON.stringify`. All writing goes through
-   `applyOps` (`src/core/harvest.ts`): it changes only `harvest_logs`, `garden_journal_notes` and
-   `metadata.modified`, keeps unknown keys, number spelling and the version. No keys of our own: the
-   desktop drops what it does not know.
+   `src/core/harvest.ts`: it changes only `harvest_logs` and `garden_journal_notes`, keeps unknown
+   keys, number spelling and the version. `metadata.modified` stays as it is: the sync tells desktop
+   saves apart by it. No keys of our own: the desktop drops what it does not know.
 2. **Never write "our copy".** A change is a `HarvestOp` that is replayed on the newest file. It leaves
    the queue only when the cloud text shows it (`src/cloud/sync.ts`, ADR-002).
 3. **The desktop decides what a date or a species means.** `src/core/calendar.ts` follows
@@ -39,7 +39,7 @@ python tools/desktop_golden.py <desktop>  # test fixtures from the real desktop 
 | --- | --- |
 | `src/core/` | plan model, calendar, geometry, harvest, lossless JSON. No UI, no I/O. |
 | `src/cloud/` | Google sign-in, picker, Drive client, sync |
-| `src/store/` | IndexedDB, and `session.ts`: one open plan with its queue |
+| `src/store/` | IndexedDB, and `session.ts`: one open plan with its queue; `ledger.ts`: what this device has written |
 | `src/ui/` | Preact components; `rows.ts` holds what the lists show |
 | `src/sw.js` | service worker, completed by `vite.config.ts` |
 | `tests/`, `e2e/` | unit tests with desktop fixtures; browser tests |

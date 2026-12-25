@@ -30,7 +30,8 @@ export function plantLabel(plant: Plant, lang: Lang): string {
   const species = speciesLabel(plant, lang);
   const own = plant.name.trim();
   const isLibraryName = own.toLowerCase() === plant.commonName.toLowerCase();
-  return (own && !isLibraryName ? own : species) || typeLabel(plant.objectType, lang);
+  const name = (own && !isLibraryName ? own : species) || typeLabel(plant.objectType, lang);
+  return plant.number ? `${name} ${plant.number}` : name;
 }
 
 export function bedLabel(bed: Bed, lang: Lang): string {

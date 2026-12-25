@@ -14,6 +14,7 @@ export function InfoCard(props: {
   /** This year's harvest of the selection, ready to print. */
   harvested: string;
   bedIsOpen: boolean;
+  canEnter: boolean;
   lang: Lang;
   t: T;
   onHarvest: () => void;
@@ -29,7 +30,7 @@ export function InfoCard(props: {
   const parent = plant?.bedId ? plan.bedById.get(plant.bedId) : undefined;
   const species = plant ? speciesLabel(plant, lang) : '';
   const subtitle = plant
-    ? [species !== title ? species : '', parent ? bedLabel(parent, lang) : t('noBed')]
+    ? [title.startsWith(species) ? '' : species, parent ? bedLabel(parent, lang) : t('noBed')]
         .filter(Boolean)
         .join(' · ')
     : bed
@@ -91,7 +92,7 @@ export function InfoCard(props: {
             {t('onlyThisBed')}
           </button>
         )}
-        {!plan.readOnly && (
+        {props.canEnter && (
           <button type="button" class="button" onClick={props.onHarvest}>
             {t('addHarvest')}
           </button>

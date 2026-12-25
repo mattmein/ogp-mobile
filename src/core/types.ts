@@ -47,6 +47,8 @@ export interface Plant {
   objectType: string;
   /** The item's own name; empty when the gardener gave none. */
   name: string;
+  /** Trees of one name are told apart by a number, from left to right in the plan. */
+  number: number | null;
   /** Desktop's canonical key: source_id → scientific → common name, lower case. */
   speciesKey: string;
   commonName: string;
@@ -83,12 +85,9 @@ export interface PlanModel {
   /** Set when the file is newer than this app understands: show, never write. */
   readOnly: boolean;
   canvas: { width: number; height: number };
-  location: string;
   /** Stored `MM-DD`, or null. */
   lastFrost: string | null;
   firstFrost: string | null;
-  /** Clockwise from plan-up; 0 = north is up. */
-  northAngleDeg: number;
   /** File order: bottom to top. Groups are NOT flattened here. */
   objects: RawObject[];
   /** Ids of layers the desktop hides. */

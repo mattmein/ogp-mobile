@@ -189,7 +189,6 @@ export class FakeDrive {
       md5Checksum: md5(head.bytes),
       modifiedTime: head.modifiedTime,
       trashed: file.trashed,
-      shared: Object.keys(file.rights).length > 1,
       capabilities: { canEdit, canModifyContent: canEdit },
       lastModifyingUser: { displayName: head.user },
     };

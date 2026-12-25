@@ -10,7 +10,6 @@ export interface DriveFile {
   trashed: boolean;
   /** Display name; Google fills it in for signed-in users only. */
   lastModifiedBy: string | null;
-  shared: boolean;
 }
 
 export interface DriveRevision {
@@ -47,7 +46,7 @@ export class DriveError extends Error {
 const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const FILE_FIELDS =
-  'id,name,headRevisionId,md5Checksum,modifiedTime,trashed,shared,driveId,' +
+  'id,name,headRevisionId,md5Checksum,modifiedTime,trashed,' +
   'capabilities(canEdit,canModifyContent),lastModifyingUser(displayName)';
 /** Without a limit a dead connection keeps the request, and with it the sync, forever. */
 const READ_TIMEOUT_MS = 45_000;
@@ -74,8 +73,6 @@ function toFile(value: unknown): DriveFile {
     canEdit: can.canEdit === true && can.canModifyContent !== false,
     trashed: file.trashed === true,
     lastModifiedBy: text(raw(file.lastModifyingUser).displayName),
-    // Google leaves `shared` out for files in a shared drive.
-    shared: file.shared === true || text(file.driveId) !== null,
   };
 }
 

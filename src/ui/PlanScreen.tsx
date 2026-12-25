@@ -17,7 +17,7 @@ import { InfoCard } from './InfoCard';
 import { MonthStrip } from './MonthStrip';
 import { PlanView } from './PlanView';
 import { SyncSheet } from './SyncSheet';
-import { statusText } from './status';
+import { needsAttention, statusText } from './status';
 
 type Tab = 'plan' | 'calendar' | 'harvest';
 type Open =
@@ -156,7 +156,8 @@ export function PlanScreen(props: {
     });
   };
 
-  const save = (targetId: string, base: HarvestEntry | null, draft: HarvestDraft) => {
+  const canEnter = !plan.readOnly && stored.base?.canEdit !== false;
+  const save = async (targetId: string, base: HarvestEntry | null, draft: HarvestDraft) => {
     const { speciesKey, speciesName } = desktopSpeciesFor(plan, targetId, lang);
     const noteText = harvestNoteText(draft, speciesName, lang);
     const opId = crypto.randomUUID();
@@ -170,16 +171,21 @@ export function PlanScreen(props: {
     } catch {
       // The next entry then starts with kilograms.
     }
-    session
-      .record(
-        base
-          ? { type: 'edit', opId, targetId, entry, noteText, base }
-          : { type: 'add', opId, targetId, speciesKey, speciesName, entry, noteText },
-      )
-      .then(() => setOpen(null), onError);
+    await session.record(
+      base
+        ? { type: 'edit', opId, targetId, entry, noteText, base }
+        : { type: 'add', opId, targetId, speciesKey, speciesName, entry, noteText },
+    );
+    setOpen(null);
   };
+  /** The message about a failure would be hidden behind an open sheet. */
+  const settle = (action: Promise<void>) =>
+    void action.catch((error) => {
+      setOpen(null);
+      onError(error);
+    });
 
-  const attention = snapshot.conflicts.length + snapshot.missing.length > 0;
+  const attention = needsAttention(snapshot);
   useEffect(() => {
     if (!attention && open?.sheet === 'attention') setOpen(null);
   }, [attention, open]);
@@ -270,6 +276,7 @@ export function PlanScreen(props: {
               year={year}
               harvested={totalsText({ entries: entriesOf(plan.harvestLogs, [selectedId]) }, year, lang)}
               bedIsOpen={bedId !== null}
+              canEnter={canEnter}
               lang={lang}
               t={t}
               onHarvest={() => {
@@ -289,13 +296,16 @@ export function PlanScreen(props: {
           )}
         </main>
         <div class="pane scroll" hidden={tab === 'plan'}>
-          {plan.readOnly && <p class="note newer">{t('newerFile')}</p>}
+          {!canEnter && (
+            <p class="note newer">{t(plan.readOnly ? 'newerFile' : 'viewerFile')}</p>
+          )}
           {tab === 'harvest' ? (
             <HarvestView
               plan={plan}
               bedId={bedId}
               year={year}
               today={today}
+              canEnter={canEnter}
               lang={lang}
               t={t}
               onAdd={(row, place) =>
@@ -346,21 +356,22 @@ export function PlanScreen(props: {
           t={t}
           onSync={() => void session.sync()}
           onSignIn={props.onSignIn}
-          onExport={props.onExport}
+          onExport={() => {
+            setOpen(null);
+            props.onExport();
+          }}
           onClose={() => setOpen(null)}
         />
       )}
       {open?.sheet === 'attention' && (
         <AttentionSheet
-          conflicts={snapshot.conflicts}
-          missing={snapshot.missing}
+          snapshot={snapshot}
           nameOf={nameOf}
           lang={lang}
           t={t}
-          onTakeMine={(op) => void session.resolve(op, 'mine').catch(onError)}
-          onKeepTheirs={(op) => void session.resolve(op, 'theirs').catch(onError)}
-          onRestore={(id) => void session.settleMissing(id, true).catch(onError)}
-          onLetGo={(id) => void session.settleMissing(id, false).catch(onError)}
+          onResolve={(conflict, choice) => settle(session.resolve(conflict, choice))}
+          onSettle={(undone, again) => settle(session.settle(undone, again))}
+          onUnderstood={() => settle(session.acceptReplacedSave())}
           onClose={() => setOpen(null)}
         />
       )}
@@ -376,12 +387,12 @@ export function PlanScreen(props: {
           onSave={(draft) => save(open.targetId, open.entry, draft)}
           onDelete={
             open.entry
-              ? () => {
+              ? async () => {
                   const { targetId, entry } = open;
                   if (!entry) return;
-                  session
-                    .record({ type: 'delete', opId: crypto.randomUUID(), targetId, base: entry })
-                    .then(() => setOpen(null), onError);
+                  const opId = crypto.randomUUID();
+                  await session.record({ type: 'delete', opId, targetId, base: entry });
+                  setOpen(null);
                 }
               : null
           }

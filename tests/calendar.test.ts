@@ -9,7 +9,7 @@ import {
   tasksForYear,
   tasksInMonth,
 } from '../src/core/calendar';
-import { addDays, addWeeks, monthEnd, monthStart, parseFrost, todayIso } from '../src/core/dates';
+import { addDays, monthEnd, monthStart, parseFrost, todayIso } from '../src/core/dates';
 import { parsePlan } from '../src/core/plan';
 import type { ActivityKind, PlanModel, Task } from '../src/core/types';
 
@@ -237,11 +237,11 @@ describe('dates', () => {
   it('adds days and weeks like Python', () => {
     expect(addDays('2027-12-31', 1)).toBe('2028-01-01');
     expect(addDays('2028-03-01', -1)).toBe('2028-02-29');
-    expect(addWeeks('2027-04-15', -26)).toBe('2026-10-15');
+    expect(addDays('2027-04-15', (-26) * 7)).toBe('2026-10-15');
     // date(2027, 4, 15) + timedelta(weeks=x): the rest of a day is dropped downwards
-    expect(addWeeks('2027-04-15', 1.5)).toBe('2027-04-25');
-    expect(addWeeks('2027-04-15', -1.5)).toBe('2027-04-04');
-    expect(addWeeks('2027-04-15', 1 / 7)).toBe('2027-04-16');
+    expect(addDays('2027-04-15', (1.5) * 7)).toBe('2027-04-25');
+    expect(addDays('2027-04-15', (-1.5) * 7)).toBe('2027-04-04');
+    expect(addDays('2027-04-15', (1 / 7) * 7)).toBe('2027-04-16');
     expect([monthStart(2028, 2), monthEnd(2028, 2)]).toEqual(['2028-02-01', '2028-02-29']);
     expect(monthEnd(2027, 12)).toBe('2027-12-31');
   });

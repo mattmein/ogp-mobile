@@ -25,7 +25,11 @@ const amounts = (): number[] =>
     .sort((a, b) => a - b);
 
 /** First start on a device: sign in, pick the file, see it saved. */
-async function openShared(context: BrowserContext, user: string): Promise<Page> {
+async function openShared(
+  context: BrowserContext,
+  user: string,
+  expected = 'Gespeichert',
+): Promise<Page> {
   await playGoogle(context, { drive, user, picks: file });
   const page = await context.newPage();
   await page.clock.setFixedTime(new Date(NOON));
@@ -36,7 +40,7 @@ async function openShared(context: BrowserContext, user: string): Promise<Page> 
   const listed = page.getByRole('dialog').getByRole('button', { name: /^Garten\.ogp/ });
   await listed.click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Garten');
-  await expect(status(page)).toHaveText('Gespeichert');
+  await expect(status(page)).toHaveText(expected);
   await page.getByRole('tab', { name: 'Ernte' }).click();
   return page;
 }
@@ -163,8 +167,56 @@ test('asks when two people change the same entry', async ({ context, browser }) 
   expect(amounts()).toEqual([8]);
   await status(anna).click();
   await expect(anna.getByRole('dialog')).toContainText('8 kg');
+  // The sign-in has run out while the question was open: the answer counts all the same.
+  await anna.clock.setFixedTime(new Date('2027-07-10T14:00:00+02:00'));
   await anna.getByRole('button', { name: 'Meine übernehmen' }).click();
+  await expect(anna.getByRole('dialog')).toHaveCount(0);
+  await expect(status(anna)).toHaveText('1 noch nicht gespeichert');
+  await status(anna).click();
   await expect(status(anna)).toHaveText('Gespeichert');
   expect(amounts()).toEqual([9]);
   await other.close();
+});
+
+test('notices that the desktop has undone a correction', async ({ context }) => {
+  const page = await openShared(context, 'anna');
+  await enter(page, '1');
+  await expect(status(page)).toHaveText('Gespeichert');
+  const opened = drive.text(file.id);
+  await openEntry(page);
+  await page.getByLabel('Menge').fill('12,5');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(status(page)).toHaveText('Gespeichert');
+  expect(amounts()).toEqual([12.5]);
+  drive.write(file.id, opened, 'anna');
+  await page.reload();
+  await expect(status(page)).toHaveText('Bitte ansehen');
+  await status(page).click();
+  await expect(page.getByRole('dialog')).toContainText(/12,5 kg.*1 kg/s);
+  await page.getByRole('button', { name: 'Wieder eintragen' }).click();
+  await expect(status(page)).toHaveText('Gespeichert');
+  expect(amounts()).toEqual([12.5]);
+});
+
+test('offers nothing to enter to somebody who may only look', async ({ context }) => {
+  file.rights.anna = 'reader';
+  const page = await openShared(context, 'anna', 'Nur Leserechte in Google Drive');
+  await expect(page.getByText('Du darfst diese Datei nur ansehen.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Ernte eintragen/ })).toHaveCount(0);
+});
+
+test('says inside the sheet that an entry could not be stored', async ({ context }) => {
+  const page = await openShared(context, 'anna');
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+  });
+  await page.getByRole('button', { name: 'Ernte eintragen: Radieschen' }).click();
+  await page.getByLabel('Menge').fill('3');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveText(
+    'Der Speicher auf diesem Gerät ist voll.',
+  );
 });

@@ -13,7 +13,17 @@ export function Sheet(props: {
   useEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
-    return () => dialog?.close();
+    // iOS lays its keyboard over the page: lift the sheet, or it covers the button that saves.
+    const view = window.visualViewport;
+    const lift = () => {
+      const covered = view ? innerHeight - view.height - view.offsetTop : 0;
+      dialog?.style.setProperty('--keyboard', `${Math.max(0, Math.round(covered))}px`);
+    };
+    view?.addEventListener('resize', lift);
+    return () => {
+      view?.removeEventListener('resize', lift);
+      dialog?.close();
+    };
   }, []);
   return (
     <dialog

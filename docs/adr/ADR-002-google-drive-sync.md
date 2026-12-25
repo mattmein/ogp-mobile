@@ -19,27 +19,35 @@ app has no server. Facts that limit the design:
 2. *Rights:* only `drive.file`. The app sees the files that were picked in Google's dialog, nothing else.
 3. *Changes, not copies:* an entry is stored as an operation (`HarvestOp`) and replayed on the newest
    content of the file. An entry has a stable id, so replaying twice does nothing.
-4. *Trust no upload:* right before an upload the file is read again. After it, the revision list shows
-   whether somebody wrote in between; what was overwritten is merged back in. An operation leaves the
-   queue only when the content in the cloud shows it.
-5. *Ask, do not decide:* if two people changed the same entry, the user chooses.
-6. *Ledger:* each device remembers what it has entered. If the desktop saved over it, the app offers to
-   enter it again; it does not do so by itself, because the entry may have been deleted on purpose.
+4. *Trust no upload:* right before an upload the file is read again, and the upload is written down on the
+   device together with the version it was made from. Afterwards the revision list shows whether somebody
+   saved in between, also when the app was closed at that moment and is opened a day later. An operation
+   leaves the queue only when the content in the cloud shows it.
+5. *The newest desktop save stands as a whole.* The app never changes the layout, and it leaves
+   `metadata.modified` alone. So every version of the file names the desktop save it goes back to. If an
+   upload of ours has replaced a newer save, that save goes back in full, with the harvest entries added.
+   Layouts are never merged: a merge brought deleted beds back and doubled grouped objects.
+6. *Ask, do not decide:* if two people changed the same entry, the user chooses. The answer is stored as an
+   operation on top of the other change, so it survives a closed app or an expired sign-in.
+7. *Ledger:* each device remembers what it has entered, changed and deleted, with the values before. If the
+   file shows one of those again, the app offers to repeat the change; it does not do so by itself, because
+   somebody may have taken it back on purpose.
 
 **Consequences.**
 
-- About once an hour a tap on "sign in" is needed. Entries wait on the device until then.
+- About once an hour, and after closing the app, a tap on "sign in" is needed. Entries wait until then.
 - The safeguard needs Drive's revision list. Without it the app says "saved, but not double-checked".
-- New harvest entries do not get lost silently: they are in the file, in the queue, or reported as missing.
 - What stays open, because the last upload always wins:
-  - Between an upload and its check others see a file without the overwritten change. If the app is closed
-    in that moment and never opened again, the change is only left in Drive's revisions.
-  - When several devices save within seconds, a *corrected* entry can fall back to its earlier value, and a
-    deletion can be undone. The same happens to a correction that an open desktop saves over. Nobody is
-    told, because the ledger compares ids.
+  - Between an upload and its check others see a file without the replaced save. If the desktop opens and
+    saves that file before the phone is back, both saves cannot stand. The later one does, and the app
+    tells the user to look at the older one in Drive's versions.
+  - A harvest entry that is deleted or changed in the same seconds in which others save can fall back. The
+    device that did it notices; a change made at the desktop is not noticed by anybody.
   - An upload whose connection broke may be applied by Google later and replace newer work.
-- All of this is tested against a stand-in for Drive (`tests/support/fakeDrive.ts`), not against Google.
-  Whether the real revision list is complete and prompt decides how good the repair is.
+- "Last modified" in the file is the time of the last desktop save. The desktop does not show or use it.
+- All of this is tested against a stand-in for Drive (`tests/support/fakeDrive.ts`), with random orders of
+  events, and not against Google. Whether the real revision list is complete and prompt decides how good
+  the safeguard is.
 - The desktop side of the problem can only be solved in the desktop app (watch the file, or compare
   before saving).
 

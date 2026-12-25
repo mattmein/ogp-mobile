@@ -7,10 +7,11 @@ Kleine Web-App für Handy und Tablet, die Pläne von
   ganzen Garten oder ein Beet.
 - **Plan:** der Garten in 2D, zum Verschieben und Zoomen. Was im gewählten Monat ansteht, ist farbig.
 - **Ernte:** Erträge für Pflanzen, Bäume und Beete eintragen. Sie stehen danach im Plan und
-  erscheinen auch am Computer im Erntebericht.
+  erscheinen auch am Computer im Erntebericht. Gleiche Bäume sind von links nach rechts nummeriert.
 - **Gemeinsam:** mehrere Personen arbeiten auf derselben Datei in Google Drive.
 
-Am Layout ändert die App nichts. Sie läuft im Browser, lässt sich auf den Startbildschirm legen und
+Am Layout ändert die App nichts. Der Kalender zeigt, was laut Plan ansteht, auch wenn es am Computer
+schon als erledigt abgehakt ist. Die App läuft im Browser, lässt sich auf den Startbildschirm legen und
 funktioniert auch ohne Netz; Einträge werden dann später abgeglichen.
 
 ## Benutzen
@@ -21,8 +22,10 @@ funktioniert auch ohne Netz; Einträge werden dann später abgeglichen.
 3. *Aus Google Drive öffnen*, anmelden, Plan wählen. Die App sieht nur Dateien, die hier
    ausgewählt wurden, nicht den Rest der Ablage.
 
-Die Anmeldung gilt bei Google etwa eine Stunde. Danach genügt ein Tipp auf *Anmelden*. Einträge gehen
-dabei nicht verloren, sie warten auf dem Gerät.
+Die Anmeldung gilt etwa eine Stunde und endet auch, wenn die App ganz geschlossen wird. Danach genügt
+ein Tipp auf die Statuszeile. Einträge warten so lange auf dem Gerät. Safari löscht aber die Daten von
+Seiten, die sieben Tage nicht benutzt wurden: Lege die App deshalb auf den Startbildschirm und achte
+darauf, dass oben *Gespeichert* steht.
 
 ### Zusammen mit dem Computer
 
@@ -31,13 +34,27 @@ als *Mitbearbeiter* freigegeben ist. Open Garden Planner merkt nicht, wenn sich 
 ändert. Deshalb:
 
 - Plan am Computer schließen, wenn du fertig bist, und vor dem Weiterarbeiten neu öffnen.
-- War er offen, während jemand am Handy eine Ernte eintrug, überschreibt das nächste Speichern am
-  Computer diesen Eintrag. Die App auf dem Handy bemerkt das und bietet *Wieder eintragen* an.
+- War er offen, während jemand am Handy eine Ernte eintrug, änderte oder löschte, überschreibt das
+  nächste Speichern am Computer diese Änderung. Die App auf diesem Handy bemerkt das beim nächsten
+  Öffnen und bietet an, sie zu wiederholen.
 
 ### Ohne Google Drive
 
 *Datei öffnen* arbeitet mit einer Kopie auf dem Gerät. Nach dem Eintragen mit *Datei sichern* wieder
 herausgeben. Diese Kopie gleicht sich mit niemandem ab.
+
+## Noch nicht erprobt
+
+Die App ist mit automatischen Tests geprüft, die Google nachspielen. Das hier braucht echte Geräte und
+Konten und steht noch aus:
+
+- Anmeldung, Dateiauswahl und Speichern beim echten Google Drive, besonders aus der App auf dem
+  Startbildschirm eines iPhones oder iPads,
+- ob Google Drive jede Fassung sofort in seiner Versionsliste zeigt (davon hängt ab, wie gut
+  gleichzeitiges Speichern erkannt wird),
+- Bedienung und Tastatur auf einem echten iPhone, iPad und Android-Gerät.
+
+Bitte zuerst mit einer **Kopie** des Plans ausprobieren.
 
 ## Entwickeln
 

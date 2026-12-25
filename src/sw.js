@@ -29,7 +29,8 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   // Plans and everything of Google's go straight to the network, never into this cache.
   if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return;
-  const wanted = request.mode === 'navigate' ? './index.html' : request;
+  const isStart = request.mode === 'navigate' && new URL(request.url).pathname.endsWith('/');
+  const wanted = isStart ? './index.html' : request;
   event.respondWith(
     caches
       .match(wanted, { ignoreSearch: true, ignoreVary: true })

@@ -60,7 +60,7 @@ describe('harvest rows', () => {
     const second = crop.targetIds[1] as string;
     const op = add(second, 'r1', 2);
     if (op.type === 'add') op.entry.date = '2099-01-01';
-    const logged = parsePlan(applyOps(text, [op], new Date()).text);
+    const logged = parsePlan(applyOps(text, [op]).text);
     const again = harvestGroups(logged, 'de', bed.id, '2026-07-01')
       .flatMap((g) => g.rows)
       .find((row) => row.key === crop.key);
@@ -94,10 +94,18 @@ describe('parseQuantity', () => {
     ['2,5', 2.5],
     [' 2.5 ', 2.5],
     ['12', 12],
-    ['1.234,5', null],
-    ['0', null],
-    ['-1', null],
-    ['', null],
-    ['zwei', null],
-  ])('%j → %j', (input, expected) => expect(parseQuantity(input)).toBe(expected));
+    ['0,125', 0.125],
+    ['1,250', 1.25],
+    ['1.250', 'quantityUnclear'],
+    ['1.234,5', 'quantityInvalid'],
+    ['0', 'quantityInvalid'],
+    ['-1', 'quantityInvalid'],
+    ['', 'quantityInvalid'],
+    ['zwei', 'quantityInvalid'],
+  ])('%j → %j', (input, expected) => expect(parseQuantity(input, 'de')).toBe(expected));
+
+  it('knows the English comma', () => {
+    expect(parseQuantity('1.250', 'en')).toBe(1.25);
+    expect(parseQuantity('1,250', 'en')).toBe('quantityUnclear');
+  });
 });

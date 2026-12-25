@@ -16,6 +16,7 @@ export function HarvestView(props: {
   bedId: string | null;
   year: number;
   today: IsoDate;
+  canEnter: boolean;
   lang: Lang;
   t: T;
   onAdd: (row: HarvestRow, place: string) => void;
@@ -74,7 +75,7 @@ export function HarvestView(props: {
                           </span>
                         )}
                       </button>
-                      {!group.gone && !plan.readOnly && (
+                      {!group.gone && props.canEnter && (
                         <button
                           type="button"
                           class="add"
@@ -92,7 +93,7 @@ export function HarvestView(props: {
                             <button
                               type="button"
                               class="entry"
-                              disabled={plan.readOnly || !entry.id}
+                              disabled={!props.canEnter || !entry.id}
                               onClick={() => onEdit(row, title, targetId, entry)}
                             >
                               <span>{entry.date ? formatDate(entry.date, lang, true) : '?'}</span>

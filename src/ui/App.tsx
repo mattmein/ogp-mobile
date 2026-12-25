@@ -86,6 +86,8 @@ export function App() {
   const fail = useCallback(
     (error: unknown) => {
       console.error(error);
+      // Google has refused the token before its time: the next try must ask for a new one.
+      if (error instanceof DriveError && error.kind === 'auth') forgetToken();
       setMessage(t(errorKey(error)));
     },
     [t],
@@ -119,7 +121,15 @@ export function App() {
     // The example keeps what was entered in it.
     if (!(await db.get(plan.key))) {
       const openedAt = new Date().toISOString();
-      await db.put({ ...plan, ops: [], written: [], openedAt, unsaved: false });
+      await db.put({
+        ...plan,
+        ops: [],
+        uploads: [],
+        replacedSave: false,
+        written: [],
+        openedAt,
+        unsaved: false,
+      });
       void navigator.storage?.persist?.();
     }
     await openPlan(plan.key);
@@ -227,10 +237,10 @@ export function App() {
             }
             onExample={() =>
               run(async () => {
-                const response = await fetch('./beispiel.ogp');
+                const response = await fetch(lang === 'de' ? './example.de.ogp' : './example.ogp');
                 await addPlan({
-                  key: 'local:beispiel',
-                  name: 'Beispielgarten.ogp',
+                  key: `local:example-${lang}`,
+                  name: `${t('exampleName')}.ogp`,
                   source: 'local',
                   baseText: await response.text(),
                   base: null,

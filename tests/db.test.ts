@@ -17,6 +17,8 @@ const plan = (key: string, openedAt = '2027-01-01'): StoredPlan => ({
   baseText: '{"ä": 1.0}',
   base: null,
   ops: [],
+  uploads: [],
+  replacedSave: false,
   written: [],
   openedAt,
   unsaved: false,

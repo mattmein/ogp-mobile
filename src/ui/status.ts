@@ -9,18 +9,24 @@ const texts: Record<SyncStatus, TextKey> = {
   offline: 'offline',
   auth: 'needSignIn',
   'read-only': 'readOnlyDrive',
+  newer: 'newerStatus',
+  full: 'driveFull',
   gone: 'gone',
   busy: 'busy',
   failed: 'failed',
 };
+
+/** There is something only the user can decide. */
+export const needsAttention = ({ conflicts, undone, stored }: Snapshot): boolean =>
+  conflicts.length + undone.length > 0 || stored.replacedSave;
 
 /** The one line that says whether everything is where it belongs. */
 export function statusText(
   snapshot: Snapshot,
   t: T,
 ): { text: string; urgent: boolean; icon: 'sync' | 'alert' | 'file' | 'drive' } {
-  const { stored, status, conflicts, missing } = snapshot;
-  if (conflicts.length || missing.length) {
+  const { stored, status } = snapshot;
+  if (needsAttention(snapshot)) {
     return { text: t('needsAttention'), urgent: true, icon: 'alert' };
   }
   if (stored.source === 'local') {
@@ -30,7 +36,7 @@ export function statusText(
   if (waiting && status !== 'syncing') {
     return { text: t('pending', { n: waiting }), urgent: status !== 'offline', icon: 'sync' };
   }
-  const urgent = status === 'read-only' || status === 'gone' || status === 'failed';
+  const urgent = ['gone', 'full', 'failed'].includes(status);
   return { text: t(texts[status]), urgent, icon: urgent ? 'alert' : 'drive' };
 }
 

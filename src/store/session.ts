@@ -1,15 +1,16 @@
 /** One open plan: what the screen shows, what waits for the cloud, and when to talk to it. */
 import { currentToken } from '../cloud/auth';
 import type { DriveClient } from '../cloud/drive';
-import { findMissing, syncPlan } from '../cloud/sync';
-import { applyOps, PlanWriteError } from '../core/harvest';
-import { isDict, parsePlan } from '../core/plan';
+import { syncPlan, type SyncOutcome } from '../cloud/sync';
+import { applyOps, entriesOf, PlanWriteError, recordId, storedSpecies } from '../core/harvest';
+import { parsePlan } from '../core/plan';
 import type { HarvestEntry, HarvestOp, PlanModel } from '../core/types';
 import type { PlanDb, StoredPlan } from './db';
+import { findUndone, redo, remember, type Undone } from './ledger';
 
-export type AddOp = Extract<HarvestOp, { type: 'add' }>;
-
+/** Somebody else changed the entry that a waiting change was made for. */
 export interface Conflict {
+  /** The last of the waiting changes to this entry. */
   op: HarvestOp;
   current: HarvestEntry | null;
 }
@@ -23,6 +24,8 @@ export type SyncStatus =
   | 'offline'
   | 'auth'
   | 'read-only'
+  | 'newer'
+  | 'full'
   | 'gone'
   | 'busy'
   | 'failed';
@@ -32,8 +35,8 @@ export interface Snapshot {
   plan: PlanModel;
   status: SyncStatus;
   conflicts: Conflict[];
-  /** Own entries that were in the file once and are not any more. */
-  missing: AddOp[];
+  /** Own changes that were in the file once and are not any more. */
+  undone: Undone[];
   changedBy: string | null;
 }
 
@@ -44,15 +47,35 @@ export interface SessionDeps {
   now?: () => Date;
 }
 
-function harvestIds(plan: PlanModel): Set<string> {
-  const ids = new Set<string>();
-  for (const history of Object.values(plan.harvestLogs)) {
-    if (!isDict(history) || !Array.isArray(history.records)) continue;
-    for (const record of history.records) {
-      if (isDict(record) && typeof record.id === 'string') ids.add(record.id);
-    }
+/** Takes over what a sync has found out. Changes made meanwhile, here or in another tab, stay. */
+export function afterSync(current: StoredPlan, outcome: SyncOutcome, now: Date): StoredPlan {
+  const { status, head, confirmed, check } = outcome;
+  if (!head) return current;
+  const seen = { ...current, name: head.file.name, baseText: head.text, base: head.file };
+  if (status !== 'ok') return seen;
+  const done = new Set(confirmed.map((op) => op.opId));
+  return {
+    ...seen,
+    ops: current.ops.filter((op) => !done.has(op.opId)),
+    written: remember(current.written, confirmed, head.text, now),
+    uploads: [],
+    replacedSave: current.replacedSave || check === 'replaced',
+  };
+}
+
+/** One sync per plan at a time, in all tabs. A tab that sleeps with the lock must not stop it. */
+async function exclusively<R>(key: string, run: () => Promise<R>): Promise<R> {
+  let hasLock = false;
+  const signal = AbortSignal.timeout(20_000);
+  try {
+    return await navigator.locks.request(`ogp-mobile:${key}`, { signal }, () => {
+      hasLock = true;
+      return run();
+    });
+  } catch (error) {
+    if (hasLock) throw error;
+    return run();
   }
-  return ids;
 }
 
 export class PlanSession {
@@ -60,7 +83,6 @@ export class PlanSession {
   private listeners = new Set<() => void>();
   private running: Promise<void> | null = null;
   private again = false;
-  private force = new Set<string>();
 
   private constructor(
     private readonly deps: SessionDeps,
@@ -72,7 +94,9 @@ export class PlanSession {
   /** Throws `PlanFormatError` when the stored text is no plan. */
   static async open(key: string, deps: SessionDeps): Promise<PlanSession | null> {
     const stored = await deps.db.get(key);
-    return stored ? new PlanSession(deps, stored) : null;
+    if (!stored) return null;
+    const openedAt = (deps.now?.() ?? new Date()).toISOString();
+    return new PlanSession(deps, await deps.db.update(key, (now) => ({ ...now, openedAt })));
   }
 
   get = (): Snapshot => this.snapshot;
@@ -88,7 +112,7 @@ export class PlanSession {
 
   private replay(stored: StoredPlan): ReturnType<typeof applyOps> {
     try {
-      return applyOps(stored.baseText, stored.ops, this.now);
+      return applyOps(stored.baseText, stored.ops);
     } catch (error) {
       // Somebody saved the plan with a newer desktop: show it, and let the entries wait.
       if (error instanceof PlanWriteError) return { text: stored.baseText, results: [] };
@@ -99,16 +123,22 @@ export class PlanSession {
   private derive(stored: StoredPlan, status: SyncStatus, changedBy: string | null): Snapshot {
     const { text, results } = this.replay(stored);
     const plan = parsePlan(text);
-    const conflicts = results.flatMap((result) => {
-      const op = stored.ops.find((o) => o.opId === result.opId);
-      return op && result.outcome === 'conflict' ? [{ op, current: result.current ?? null }] : [];
-    });
+    const conflicts = new Map<string, Conflict>();
+    for (const { opId, outcome, current } of results) {
+      const op = stored.ops.find((o) => o.opId === opId);
+      if (op && outcome === 'conflict') conflicts.set(recordId(op), { op, current: current ?? null });
+    }
+    const entries = entriesOf(plan.harvestLogs, Object.keys(plan.harvestLogs));
     return {
       stored,
       plan,
       status,
-      conflicts,
-      missing: findMissing(stored.written, harvestIds(plan)),
+      conflicts: [...conflicts.values()],
+      undone: findUndone(
+        stored.written,
+        new Map(entries.map(({ entry }) => [entry.id, entry])),
+        new Set(stored.ops.map(recordId)),
+      ),
       changedBy,
     };
   }
@@ -126,36 +156,40 @@ export class PlanSession {
   async record(op: HarvestOp): Promise<void> {
     await this.change((stored) =>
       stored.source === 'local'
-        ? { ...stored, baseText: applyOps(stored.baseText, [op], this.now).text, unsaved: true }
+        ? { ...stored, baseText: applyOps(stored.baseText, [op]).text, unsaved: true }
         : { ...stored, ops: [...stored.ops, op] },
     );
     void this.sync();
   }
 
-  /** The user decided a conflict: repeat the own change, or drop it. */
-  async resolve(op: HarvestOp, choice: 'mine' | 'theirs'): Promise<void> {
-    if (choice === 'mine') this.force.add(op.opId);
-    else await this.dropOp(op.opId);
+  /** The user decided a conflict: put the own change on top of the other, or drop it. */
+  async resolve({ op, current }: Conflict, choice: 'mine' | 'theirs'): Promise<void> {
+    const mine: HarvestOp[] = [];
+    if (choice === 'mine') {
+      if (current) mine.push({ ...op, base: current } as HarvestOp);
+      else if (op.type !== 'delete') {
+        mine.push({ ...op, ...storedSpecies(this.snapshot.plan, op.targetId), type: 'add' });
+      }
+    }
+    await this.change((stored) => ({
+      ...stored,
+      ops: [...stored.ops.filter((o) => recordId(o) !== recordId(op)), ...mine],
+    }));
     void this.sync();
   }
 
-  private dropOp(opId: string): Promise<void> {
-    return this.change((stored) => ({
-      ...stored,
-      ops: stored.ops.filter((o) => o.opId !== opId),
-    }));
-  }
-
-  /** An entry the desktop has overwritten: enter it again, or accept that it is gone. */
-  async settleMissing(entryId: string, restore: boolean): Promise<void> {
-    const op = this.snapshot.missing.find((o) => o.entry.id === entryId);
-    if (!op) return;
+  /** A change the desktop has overwritten: make it again, or accept that it is gone. */
+  async settle(undone: Undone, again: boolean): Promise<void> {
     await this.change((stored) => ({
       ...stored,
-      written: stored.written.filter((w) => w.op.entry.id !== entryId),
-      ops: restore ? [...stored.ops, op] : stored.ops,
+      written: stored.written.filter((item) => item.id !== undone.item.id),
+      ops: again ? [...stored.ops, redo(undone)] : stored.ops,
     }));
-    if (restore) void this.sync();
+    if (again) void this.sync();
+  }
+
+  async acceptReplacedSave(): Promise<void> {
+    await this.change((stored) => ({ ...stored, replacedSave: false }));
   }
 
   /** The file as it is with all entries, for the share sheet or a download. */
@@ -200,31 +234,22 @@ export class PlanSession {
       return;
     }
     this.show(this.snapshot.stored, 'syncing');
-    const force = new Set(this.force);
+    const { db, drive } = this.deps;
+    const { key } = this.snapshot.stored;
     try {
-      const sent = await this.deps.db.get(this.snapshot.stored.key);
-      if (!sent) return;
-      const outcome = await syncPlan({
-        drive: this.deps.drive,
-        stored: sent,
-        applyOps,
-        now: () => this.now,
-        force,
+      await exclusively(key, async () => {
+        const sent = await db.get(key);
+        if (!sent) return;
+        const outcome = await syncPlan({
+          drive,
+          stored: sent,
+          saveUploads: (uploads) => db.update(key, (current) => ({ ...current, uploads })),
+        });
+        const stored = await db.update(key, (current) => afterSync(current, outcome, this.now));
+        const status =
+          outcome.status === 'ok' && outcome.check === 'unknown' ? 'unverified' : outcome.status;
+        this.show(stored, status, outcome.head?.file.lastModifiedBy ?? this.snapshot.changedBy);
       });
-      const sentIds = new Set(sent.ops.map((op) => op.opId));
-      const stored = await this.deps.db.update(sent.key, (current) => ({
-        ...current,
-        name: outcome.base?.name ?? current.name,
-        baseText: outcome.text,
-        base: outcome.base,
-        // Entries made while the upload ran are not part of the outcome yet.
-        ops: [...outcome.ops, ...current.ops.filter((op) => !sentIds.has(op.opId))],
-        written: outcome.written,
-      }));
-      for (const opId of force) this.force.delete(opId);
-      const status =
-        outcome.status === 'ok' ? (outcome.verified ? 'ok' : 'unverified') : outcome.status;
-      this.show(stored, status, outcome.lastChangedBy);
     } catch (error) {
       console.error('sync failed', error);
       this.show(this.snapshot.stored, 'failed');

@@ -1,12 +1,15 @@
 /** The plans on this device (IndexedDB). */
 import type { DriveFile } from '../cloud/drive';
 import type { HarvestOp } from '../core/types';
+import type { LedgerItem } from './ledger';
 
-/** An entry of this device that was seen in the cloud: what it takes to enter it again. */
-export interface WrittenEntry {
-  op: Extract<HarvestOp, { type: 'add' }>;
-  /** ISO time of the last confirmation. */
-  at: string;
+/** An upload; until the revision list was checked, it may have replaced somebody's save. */
+export interface Upload {
+  /** The version it was made from. */
+  base: DriveFile;
+  text: string;
+  /** Null until Google has answered: maybe it never arrived. */
+  revisionId: string | null;
 }
 
 export interface StoredPlan {
@@ -20,8 +23,12 @@ export interface StoredPlan {
   base: DriveFile | null;
   /** Not yet in the cloud. */
   ops: HarvestOp[];
-  /** Entries this device has put into the file. */
-  written: WrittenEntry[];
+  /** Written down before each upload, empty once the last one is checked. */
+  uploads: Upload[];
+  /** An upload has replaced a desktop save for good, and the user has not been told. */
+  replacedSave: boolean;
+  /** What this device has put into the file. */
+  written: LedgerItem[];
   openedAt: string;
   /** Local plans: changed since the last export. */
   unsaved: boolean;
@@ -101,7 +108,7 @@ export class PlanDb {
           store.put(changed);
           done(changed);
         } catch (error) {
-          fail(error);
+          fail(error instanceof DOMException ? storeError(error) : error);
         }
       };
     });

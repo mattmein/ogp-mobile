@@ -15,7 +15,6 @@ export function wholeDays(n: number): number {
 export const addDays = (day: IsoDate, n: number): IsoDate =>
   toIso(Date.parse(`${day}T00:00:00Z`) + wholeDays(n) * DAY_MS);
 
-export const addWeeks = (day: IsoDate, n: number): IsoDate => addDays(day, n * 7);
 
 /** `month` is 1-12. */
 export const monthStart = (year: number, month: number): IsoDate =>

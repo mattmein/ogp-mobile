@@ -26,7 +26,6 @@ describe('reading', () => {
       md5Checksum: expect.stringMatching(/^[0-9a-f]{32}$/),
       canEdit: true,
       trashed: false,
-      shared: true,
       lastModifiedBy: 'anna',
     });
     expect((await ben.getMeta(file.id)).canEdit).toBe(false);

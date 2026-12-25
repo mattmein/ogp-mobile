@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  adoptEntries,
   applyOps,
+  desktopSave,
   desktopSpeciesFor,
   entriesOf,
   formatQuantity,
@@ -36,7 +38,6 @@ interface Case {
   after_delete: Snapshot;
 }
 
-const NOW = new Date('2026-12-25T10:00:00.123Z');
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const CARROT = uid(24);
 
@@ -71,9 +72,7 @@ const remove = (base: HarvestEntry, opId = 'delete'): HarvestOp => ({
   base,
 });
 
-const run = (text: string, ...ops: HarvestOp[]) => applyOps(text, ops, NOW);
-const force = (text: string, op: HarvestOp) =>
-  applyOps(text, [op], NOW, { force: new Set([op.opId]) });
+const run = (text: string, ...ops: HarvestOp[]) => applyOps(text, ops);
 const outcomes = (result: ReturnType<typeof applyOps>) => result.results.map((r) => r.outcome);
 
 /** Top-level key → its text, cut by indentation: independent of the code under test. */
@@ -84,15 +83,11 @@ const sections = (text: string) =>
       .split(/,\n(?= {2}")/)
       .map((part) => [part.slice(3, part.indexOf('":')), part]),
   );
-const TOUCHED = ['metadata', 'harvest_logs', 'garden_journal_notes'];
+const TOUCHED = ['harvest_logs', 'garden_journal_notes'];
 function expectRestUntouched(after: string, before: string) {
   const rest = (text: string) => [...sections(text)].filter(([key]) => !TOUCHED.includes(key));
   expect(rest(before).length).toBeGreaterThan(4);
   expect(rest(after)).toEqual(rest(before));
-  const { metadata, version } = JSON.parse(after) as Dict;
-  const old = JSON.parse(before) as Dict;
-  expect(metadata).toEqual({ ...old.metadata, modified: '2026-12-25T10:00:00.123000+00:00' });
-  expect(version).toBe(old.version);
 }
 const harvestOf = (text: string): Snapshot => {
   const { harvest_logs = {}, garden_journal_notes = {} } = JSON.parse(text) as Dict;
@@ -154,9 +149,8 @@ describe('like the desktop commands', () => {
       expect(harvestOf(deleted.text)).toEqual(g.after_delete);
       expectRestUntouched(deleted.text, start);
 
-      // Nothing of the detour stays, and no foreign byte moved: only the timestamp differs.
-      const untimed = (text: string) => text.replace(/"modified": "[^"]*"/, '');
-      expect(untimed(deleted.text) === untimed(start)).toBe(true);
+      // Nothing of the detour stays, and no foreign byte moved.
+      expect(deleted.text === start).toBe(true);
 
       const all = run(start, ...[
         { type: 'add', ...ids, ...species, entry: first, noteText: note(first) } as const,
@@ -377,41 +371,14 @@ describe('conflicts', () => {
     expect(record(result.text, uid(700))).toBeDefined();
   });
 
-  it('force overwrites every field with the wanted entry', () => {
-    const { text, results } = force(foreign, edit(FIRST, { quantity: 2 }));
+  it('goes through once it is made on top of what the file says', () => {
+    const op = { ...edit(FIRST, { quantity: 2 }), base: theirs } as HarvestOp;
+    const { text, results } = run(foreign, op);
     expect(results).toEqual([{ opId: 'edit', outcome: 'applied' }]);
     expect(record(text, uid(41))).toEqual({
       id: uid(41), date: '2026-07-01', quantity: 2, unit: 'kg', journal_note_id: uid(51),
     });
     expect(harvestOf(text).garden_journal_notes[uid(51)].text).toBe('2 kg Karotte geerntet');
-  });
-
-  it('force deletes a changed entry with its note', () => {
-    const { text, results } = force(foreign, remove(FIRST));
-    expect(results).toEqual([{ opId: 'delete', outcome: 'applied' }]);
-    expect(record(text, uid(41))).toBeUndefined();
-    expect(record(text, uid(42))).toBeDefined();
-    expect(JSON.parse(text)).not.toHaveProperty('garden_journal_notes');
-  });
-
-  it('force brings a removed entry and its note back', () => {
-    const { text } = force(gone, edit(FIRST, { quantity: 2 }));
-    expect(record(text, uid(41))).toEqual({
-      id: uid(41), date: '2026-07-01', quantity: 2, unit: 'kg', journal_note_id: uid(51),
-    });
-    expect(harvestOf(text).garden_journal_notes[uid(51)]).toMatchObject({
-      date: '2026-07-01', text: '2 kg Karotte geerntet', tags: ['harvest'],
-    });
-    expect(harvestOf(text).harvest_logs[CARROT].species_name).toBe('Karotte');
-  });
-
-  it('a lost history gets its species from the plan again', () => {
-    const empty = run(gone, remove(SECOND)).text;
-    expect(JSON.parse(empty)).not.toHaveProperty('harvest_logs');
-    const { text } = force(empty, edit(FIRST, { quantity: 2 }));
-    expect(harvestOf(text).harvest_logs[CARROT]).toMatchObject({
-      target_id: CARROT, species_key: 'daucus carota', species_name: 'Carrot',
-    });
   });
 
   it('a note link the desktop cut at a season change is no conflict', () => {
@@ -520,5 +487,33 @@ describe('where an entry belongs', () => {
     expect(desktopSpeciesFor(unnamed, 'b', 'en').speciesName).toBe('Raised Bed');
     expect(desktopSpeciesFor(unnamed, 'p', 'de')).toEqual({ speciesKey: '', speciesName: 'Strauch' });
     expect(desktopSpeciesFor(unnamed, 'x', 'de')).toEqual({ speciesKey: '', speciesName: '' });
+  });
+});
+
+describe('two versions of one plan', () => {
+  const mine = run(EDGE, add(entry(700))).text;
+
+  it('an entry of this app does not look like a save of the desktop', () => {
+    expect(desktopSave(EDGE)).toMatch(/^\d{4}-/);
+    expect(desktopSave(mine)).toBe(desktopSave(EDGE));
+    expect(desktopSave('{"metadata":{}}')).toBeNull();
+    expect(desktopSave('{}')).toBeNull();
+  });
+
+  it('takes new entries over as they are, notes and unknown fields included', () => {
+    const theirs = JSON.parse(run(EDGE, add(entry(800)), add(entry(900), uid(26))).text) as Dict;
+    theirs.harvest_logs[CARROT].records.at(-1).weather = 'sunny';
+    const both = adoptEntries(mine, EDGE, [JSON.stringify(theirs)]);
+    expect(record(both, uid(700))).toBeDefined();
+    expect(record(both, uid(800))).toMatchObject({ quantity: 2.5, weather: 'sunny' });
+    expect(harvestOf(both).harvest_logs[uid(26)]).toEqual(theirs.harvest_logs[uid(26)]);
+    expect(harvestOf(both).garden_journal_notes).toHaveProperty(uid(801));
+    expectRestUntouched(both, EDGE);
+  });
+
+  it('brings nothing back that was there before, and returns the very text then', () => {
+    const without = run(EDGE, remove(FIRST)).text;
+    expect(adoptEntries(without, EDGE, [EDGE, without]) === without).toBe(true);
+    expect(adoptEntries(mine, EDGE, [mine]) === mine).toBe(true);
   });
 });

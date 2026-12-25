@@ -1,52 +1,39 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import {
-  findMissing,
-  putBack,
-  syncPlan,
-  type ApplyOps,
-  type SyncDrive,
-  type SyncOutcome,
-} from '../src/cloud/sync';
-import { applyOps as realApplyOps } from '../src/core/harvest';
+import { syncPlan, type SyncDrive } from '../src/cloud/sync';
+import { applyOps, desktopSave, recordId, sameEntry } from '../src/core/harvest';
 import type { HarvestEntry, HarvestOp } from '../src/core/types';
 import type { StoredPlan } from '../src/store/db';
+import { findUndone, redo } from '../src/store/ledger';
+import { afterSync } from '../src/store/session';
 import { FakeDrive, type FakeRequest } from './support/fakeDrive';
 
-// -- a small plan and small operations -----------------------------------------------
+// -- a small plan, and what a gardener does at the desktop -------------------------------
 
+interface Item {
+  item_id: string;
+  x?: number;
+  children?: Item[];
+}
 interface Doc {
-  objects: { item_id: string; x?: number }[];
-  harvest_logs: Record<string, { species_key?: string; records: HarvestEntry[] }>;
+  metadata: { modified: string };
+  objects: Item[];
+  harvest_logs?: Record<string, { records: HarvestEntry[] }>;
 }
 const read = (text: string) => JSON.parse(text) as Doc;
-const write = (doc: Doc) => JSON.stringify(doc, null, 2);
-const EMPTY = write({ objects: [{ item_id: 'bed', x: 1 }], harvest_logs: {} });
-const NOW = new Date('2027-07-01T10:00:00Z');
-
-/** The contract of core/harvest.applyOps without its care for the desktop's format. */
-const applyOps: ApplyOps = (text, ops, _now, { force } = {}) => {
-  const doc = read(text);
-  const results = ops.map((op) => {
-    const log = (doc.harvest_logs[op.targetId] ??= { records: [] });
-    const id = op.type === 'delete' ? op.base.id : op.entry.id;
-    const at = log.records.findIndex((record) => record.id === id);
-    const current = log.records[at] ?? null;
-    const { opId } = op;
-    const done =
-      op.type === 'delete' ? !current : current && (op.type === 'add' || same(current, op.entry));
-    if (done) return { opId, outcome: 'already' as const };
-    if (op.type !== 'add' && !same(current, op.base) && !force?.has(opId)) {
-      return { opId, outcome: 'conflict' as const, current };
-    }
-    if (op.type === 'delete') log.records.splice(at, 1);
-    else if (current) log.records[at] = op.entry;
-    else log.records.push(op.entry);
-    return { opId, outcome: 'applied' as const };
-  });
-  return { text: results.some((r) => r.outcome === 'applied') ? write(doc) : text, results };
+let saves = 0;
+/** The desktop writes everything it has open, with a new time. */
+const save = (opened: string, change: (doc: Doc) => unknown = () => {}): string => {
+  const doc = read(opened);
+  change(doc);
+  doc.metadata.modified = `2027-07-01T09:00:00.${String(++saves).padStart(6, '0')}+00:00`;
+  return JSON.stringify(doc, null, 2);
 };
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const plant = (item_id: string) => (doc: Doc) => doc.objects.push({ item_id });
+const dig = (item_id: string) => (doc: Doc) =>
+  (doc.objects = doc.objects.filter((object) => object.item_id !== item_id));
+const EMPTY = save('{"version":"1.5","metadata":{},"objects":[{"item_id":"bed","x":1}]}');
+const NOW = new Date('2027-07-01T10:00:00Z');
 
 const entry = (id: string, quantity = 1): HarvestEntry => ({
   id,
@@ -81,18 +68,11 @@ const remove = (id: string, quantity = 1): HarvestOp => ({
   base: entry(id, quantity),
 });
 
-const idsIn = (text: string): string[] =>
-  Object.values(read(text).harvest_logs).flatMap((log) => log.records.map((record) => record.id));
+const entriesIn = (text: string): HarvestEntry[] =>
+  Object.values(read(text).harvest_logs ?? {}).flatMap((log) => log.records);
+const idsIn = (text: string) => entriesIn(text).map((record) => record.id);
 const quantityIn = (text: string, id: string) =>
-  Object.values(read(text).harvest_logs)
-    .flatMap((log) => log.records)
-    .find((record) => record.id === id)?.quantity;
-/** What a gardener at the desktop does, on top of the given content. */
-const plantAt = (text: string, item_id: string): string => {
-  const doc = read(text);
-  doc.objects.push({ item_id });
-  return write(doc);
-};
+  entriesIn(text).find((record) => record.id === id)?.quantity;
 const itemsIn = (text: string) => read(text).objects.map((object) => object.item_id);
 
 /** One device: keeps what it is told to keep, as store/session does. */
@@ -102,7 +82,6 @@ class Phone {
     readonly drive: FakeDrive,
     readonly user: string,
     readonly fileId: string,
-    readonly apply: ApplyOps = applyOps,
   ) {
     this.stored = {
       key: `drive:${fileId}`,
@@ -111,6 +90,8 @@ class Phone {
       baseText: '',
       base: null,
       ops: [],
+      uploads: [],
+      replacedSave: false,
       written: [],
       openedAt: NOW.toISOString(),
       unsaved: false,
@@ -122,15 +103,24 @@ class Phone {
     return this;
   }
 
-  /** `diesAfter`: the app is closed after so many answers; nothing it knew is kept. */
-  async sync(options: { force?: string[]; now?: Date; diesAfter?: number } = {}): Promise<SyncOutcome> {
+  get undone() {
+    const { written, baseText, ops } = this.stored;
+    // The file leaves out what is empty.
+    const entries = entriesIn(baseText).map((e): [string, HarvestEntry] => [e.id, { ...entry(e.id), ...e }]);
+    return findUndone(written, new Map(entries), new Set(ops.map(recordId)));
+  }
+
+  /** `diesAfter`: the app is closed after so many answers; only what is stored is kept. */
+  async sync(options: { now?: Date; diesAfter?: number } = {}) {
     const client = this.drive.client(this.user);
     let left = options.diesAfter ?? Infinity;
+    let isDead = false;
     let die: (error: Error) => void = () => {};
     const death = new Promise<never>((_, reject) => (die = reject));
     const alive = <A extends unknown[], R>(call: (...args: A) => Promise<R>) =>
       async (...args: A): Promise<R> => {
         if (left-- > 0) return call(...args);
+        isDead = true;
         die(new Error('closed'));
         return death;
       };
@@ -146,15 +136,15 @@ class Phone {
       syncPlan({
         drive,
         stored: this.stored,
-        applyOps: this.apply,
-        now: () => options.now ?? NOW,
-        force: new Set(options.force),
+        saveUploads: async (uploads) => {
+          if (!isDead) this.stored = { ...this.stored, uploads };
+        },
         sleep: async (ms) => void this.drive.sleeps.push(ms),
       }),
     ]);
-    const { text, base, ops, written } = outcome;
-    this.stored = { ...this.stored, baseText: text, base, ops, written };
-    return outcome;
+    this.stored = afterSync(this.stored, outcome, options.now ?? NOW);
+    const { baseText: text, base, ops, written } = this.stored;
+    return { status: outcome.status, check: outcome.check, text, base, ops, written };
   }
 }
 
@@ -183,8 +173,8 @@ describe('syncPlan', () => {
   it('brings an entry into the file and checks the result', async () => {
     const { drive, anna, cloud } = await garden();
     const outcome = await anna.enter(add('a')).sync();
-    expect(outcome).toMatchObject({ status: 'ok', verified: true, ops: [], conflicts: [] });
-    expect(outcome.lastChangedBy).toBe('anna');
+    expect(outcome).toMatchObject({ status: 'ok', check: 'ok', ops: [] });
+    expect(outcome.base?.lastModifiedBy).toBe('anna');
     expect(outcome.text).toBe(cloud());
     expect(idsIn(cloud())).toEqual(['a']);
     expect(drive.kinds()).toEqual(['meta', 'update', 'revisions', 'meta']);
@@ -199,15 +189,15 @@ describe('syncPlan', () => {
 
   it('fetches what others have changed', async () => {
     const { drive, file, anna, cloud } = await garden();
-    drive.write(file.id, plantAt(cloud(), 'apple'), 'desktop');
+    drive.write(file.id, save(cloud(), plant('apple')), 'desktop');
     const outcome = await anna.sync();
     expect(itemsIn(outcome.text)).toEqual(['bed', 'apple']);
-    expect(outcome).toMatchObject({ lastChangedBy: 'desktop', base: { id: file.id } });
+    expect(outcome.base).toMatchObject({ id: file.id, lastModifiedBy: 'desktop' });
   });
 
   it('keeps a layout change made since the plan was opened', async () => {
     const { drive, file, anna, cloud } = await garden();
-    drive.write(file.id, plantAt(cloud(), 'apple'), 'desktop');
+    drive.write(file.id, save(cloud(), plant('apple')), 'desktop');
     await anna.enter(add('a')).sync();
     expect(itemsIn(cloud())).toEqual(['bed', 'apple']);
     expect(idsIn(cloud())).toEqual(['a']);
@@ -215,8 +205,8 @@ describe('syncPlan', () => {
 
   it('downloads again when the file changes during the download', async () => {
     const { drive, file, anna, cloud } = await garden();
-    drive.write(file.id, plantAt(cloud(), 'apple'), 'desktop');
-    drive.onAnswer = once('download', () => drive.write(file.id, plantAt(cloud(), 'pear'), 'desktop'));
+    drive.write(file.id, save(cloud(), plant('apple')), 'desktop');
+    drive.onAnswer = once('download', () => drive.write(file.id, save(cloud(), plant('pear')), 'desktop'));
     const outcome = await anna.sync();
     expect(itemsIn(outcome.text)).toEqual(['bed', 'apple', 'pear']);
     expect(outcome.base?.headRevisionId).toBe(file.revisions.at(-1)?.id);
@@ -237,10 +227,10 @@ describe('a write between the last look and the upload', () => {
   it('is found in the revision list and brought back', async () => {
     const { drive, file, anna, cloud } = await garden();
     drive.onRequest = once('update', () =>
-      drive.write(file.id, plantAt(cloud(), 'apple'), 'desktop'),
+      drive.write(file.id, save(cloud(), plant('apple')), 'desktop'),
     );
     const outcome = await anna.enter(add('a')).sync();
-    expect(outcome).toMatchObject({ status: 'ok', verified: true, ops: [] });
+    expect(outcome).toMatchObject({ status: 'ok', check: 'ok', ops: [] });
     expect(itemsIn(cloud())).toEqual(['bed', 'apple']);
     expect(idsIn(cloud())).toEqual(['a']);
   });
@@ -248,7 +238,7 @@ describe('a write between the last look and the upload', () => {
   it('is brought back even if a third device has gone on from our upload', async () => {
     const { drive, file, anna, ben, cloud } = await garden();
     drive.onRequest = once('update', () =>
-      drive.write(file.id, plantAt(cloud(), 'apple'), 'desktop'),
+      drive.write(file.id, save(cloud(), plant('apple')), 'desktop'),
     );
     drive.onAnswer = once('update', async () => {
       drive.onRequest = () => {};
@@ -265,7 +255,7 @@ describe('a write between the last look and the upload', () => {
    */
   it('does not take the gaps of a stale version for deletions', async () => {
     const { drive, file, anna, cloud } = await garden();
-    const stale = applyOps(cloud(), [add('b')], NOW).text;
+    const stale = applyOps(cloud(), [add('b')]).text;
     await anna.enter(add('a1')).sync();
     drive.onRequest = once('update', () => drive.write(file.id, stale, 'ben'));
     await anna.enter(add('a2')).sync();
@@ -273,8 +263,8 @@ describe('a write between the last look and the upload', () => {
   });
 
   it('does not take back an edit that a stale version has missed', async () => {
-    const { drive, file, anna, cloud } = await garden(applyOps(EMPTY, [add('x')], NOW).text);
-    const stale = applyOps(cloud(), [add('b')], NOW).text;
+    const { drive, file, anna, cloud } = await garden(applyOps(EMPTY, [add('x')]).text);
+    const stale = applyOps(cloud(), [add('b')]).text;
     await anna.enter(edit('x', 1, 2)).sync();
     drive.onRequest = once('update', () => drive.write(file.id, stale, 'ben'));
     await anna.enter(add('a')).sync();
@@ -285,12 +275,12 @@ describe('a write between the last look and the upload', () => {
   it('is brought back by the next run when the app was closed before the check', async () => {
     const { drive, file, anna, cloud } = await garden();
     drive.onRequest = once('update', () =>
-      drive.write(file.id, plantAt(cloud(), 'apple'), 'desktop'),
+      drive.write(file.id, save(cloud(), plant('apple')), 'desktop'),
     );
     await expect(anna.enter(add('a')).sync({ diesAfter: 2 })).rejects.toThrow('closed');
     expect(itemsIn(cloud())).toEqual(['bed']);
     expect(anna.stored.ops).toHaveLength(1);
-    expect(await anna.sync()).toMatchObject({ status: 'ok', verified: true, ops: [] });
+    expect(await anna.sync()).toMatchObject({ status: 'ok', check: 'ok', ops: [] });
     expect(itemsIn(cloud())).toEqual(['bed', 'apple']);
     expect(idsIn(cloud())).toEqual(['a']);
   });
@@ -298,10 +288,10 @@ describe('a write between the last look and the upload', () => {
 
 it('enters again what somebody overwrote right after the upload', async () => {
   const { drive, file, anna, cloud } = await garden();
-  const stale = plantAt(cloud(), 'apple');
+  const stale = save(cloud(), plant('apple'));
   drive.onAnswer = once('update', () => drive.write(file.id, stale, 'desktop'));
   const outcome = await anna.enter(add('a')).sync();
-  expect(outcome).toMatchObject({ status: 'ok', verified: true, ops: [] });
+  expect(outcome).toMatchObject({ status: 'ok', check: 'ok', ops: [] });
   expect(itemsIn(cloud())).toEqual(['bed', 'apple']);
   expect(idsIn(cloud())).toEqual(['a']);
 });
@@ -311,12 +301,12 @@ it('gives up for now when others never stop writing', async () => {
   let n = 0;
   const base = cloud();
   drive.onAnswer = ({ kind }) => {
-    if (kind === 'update') drive.write(file.id, plantAt(base, `v${n++}`), 'desktop');
+    if (kind === 'update') drive.write(file.id, save(base, plant(`v${n++}`)), 'desktop');
   };
   const outcome = await anna.enter(add('a')).sync();
   expect(outcome).toMatchObject({ status: 'busy', text: base });
   expect(outcome.ops).toHaveLength(1);
-  expect(n).toBeLessThanOrEqual(5);
+  expect(n).toBeLessThanOrEqual(10);
   drive.onAnswer = () => {};
   expect((await anna.sync()).status).toBe('ok');
   expect(idsIn(cloud())).toEqual(['a']);
@@ -337,7 +327,7 @@ describe('an upload without an answer', () => {
       return moment;
     };
     const outcome = await anna.enter(add('a'), add('b')).sync();
-    expect(outcome).toMatchObject({ status: 'ok', verified: true, ops: [] });
+    expect(outcome).toMatchObject({ status: 'ok', check: 'ok', ops: [] });
     expect(idsIn(cloud())).toEqual(['a', 'b']);
     expect(drive.kinds().filter((kind) => kind === 'update')).toHaveLength(uploads);
     expect(file.revisions).toHaveLength(2);
@@ -347,14 +337,14 @@ describe('an upload without an answer', () => {
     const { drive, file, anna, cloud } = await garden();
     let first = true;
     drive.onRequest = once('update', () =>
-      drive.write(file.id, plantAt(cloud(), 'apple'), 'desktop'),
+      drive.write(file.id, save(cloud(), plant('apple')), 'desktop'),
     );
     drive.fail = ({ kind }) => {
       if (kind !== 'update' || !first) return undefined;
       first = false;
       return 'after';
     };
-    expect(await anna.enter(add('a')).sync()).toMatchObject({ status: 'ok', verified: true });
+    expect(await anna.enter(add('a')).sync()).toMatchObject({ status: 'ok', check: 'ok' });
     expect(itemsIn(cloud())).toEqual(['bed', 'apple']);
     expect(idsIn(cloud())).toEqual(['a']);
   });
@@ -372,46 +362,27 @@ describe('an upload without an answer', () => {
     expect(outcome).toMatchObject({ status: 'offline', written: [] });
     expect(outcome.ops).toHaveLength(1);
     drive.fail = () => undefined;
-    expect(await anna.sync()).toMatchObject({ status: 'ok', verified: true, ops: [] });
+    expect(await anna.sync()).toMatchObject({ status: 'ok', check: 'ok', ops: [] });
     expect(idsIn(cloud())).toEqual(['a']);
     expect(file.revisions).toHaveLength(2);
     expect(anna.stored.written).toHaveLength(1);
   });
 });
 
-it('changes nothing but the harvest in a real plan, whoever writes in between', async () => {
-  const original = readFileSync('tests/fixtures/plans/family-garden.ogp', 'utf8');
-  const bed = 'fab87235-87bd-4d6a-9270-6754e18cc663';
-  const drive = new FakeDrive();
-  const file = drive.addFile('Garten.ogp', original, { anna: 'writer', ben: 'writer' });
-  const anna = new Phone(drive, 'anna', file.id, realApplyOps);
-  await anna.sync();
-  const [a, b] = [add('a', 1, bed), add('b', 2, bed)];
-  const bens = realApplyOps(original, [b], NOW).text;
-  drive.onRequest = once('update', () => drive.write(file.id, bens, 'ben'));
-  expect(await anna.enter(a).sync()).toMatchObject({ status: 'ok', ops: [], verified: true });
-  // Letter for letter what the two entries alone make of the file.
-  const both = realApplyOps(realApplyOps(original, [a], NOW).text, [b], NOW).text;
-  expect(drive.text(file.id) === both).toBe(true);
-  expect(idsIn(both)).toHaveLength(idsIn(original).length + 2);
-});
-
 it('waits for a revision list that trails behind', async () => {
   const { drive, anna } = await garden();
   drive.revisionLag = 1;
-  expect(await anna.enter(add('a')).sync()).toMatchObject({ status: 'ok', verified: true });
+  expect(await anna.enter(add('a')).sync()).toMatchObject({ status: 'ok', check: 'ok' });
   expect(drive.sleeps).toEqual([1000]);
   drive.revisionLag = 9;
-  expect(await anna.enter(add('b')).sync()).toMatchObject({ status: 'ok', verified: false, ops: [] });
+  expect(await anna.enter(add('b')).sync()).toMatchObject({ status: 'ok', check: 'unknown', ops: [] });
 });
 
 it('never writes into a file of a newer desktop, but shows it', async () => {
   const { drive, file, anna } = await garden();
-  const newer = JSON.stringify({ version: '9.0', ...read(EMPTY) });
+  const newer = JSON.stringify({ ...read(EMPTY), version: '9.0' });
   drive.write(file.id, newer, 'desktop');
-  const phone = new Phone(drive, 'anna', file.id, realApplyOps);
-  phone.stored = anna.enter(add('a')).stored;
-  expect(await phone.sync()).toMatchObject({ status: 'read-only', text: newer, ops: [add('a')] });
+  expect(await anna.enter(add('a')).sync()).toMatchObject({ status: 'newer', text: newer, ops: [add('a')] });
   expect(drive.kinds()).not.toContain('update');
 });
 
@@ -428,7 +399,7 @@ it('says so when Google does not show the revisions', async () => {
   drive.fail = ({ kind }) =>
     kind === 'revisions' ? { status: 403, reason: 'insufficientFilePermissions' } : undefined;
   const outcome = await anna.enter(add('a')).sync();
-  expect(outcome).toMatchObject({ status: 'ok', verified: false, ops: [] });
+  expect(outcome).toMatchObject({ status: 'ok', check: 'unknown', ops: [] });
   expect(idsIn(cloud())).toEqual(['a']);
 });
 
@@ -453,7 +424,7 @@ describe('what keeps the entries on the device', () => {
   it('read-only rights, and shows the newest plan all the same', async () => {
     const { drive, file, anna, cloud } = await garden();
     file.rights.anna = 'reader';
-    drive.write(file.id, plantAt(cloud(), 'apple'), 'desktop');
+    drive.write(file.id, save(cloud(), plant('apple')), 'desktop');
     const outcome = await anna.enter(add('a')).sync();
     expect(outcome).toMatchObject({ status: 'read-only', ops: [add('a')] });
     expect(itemsIn(outcome.text)).toEqual(['bed', 'apple']);
@@ -483,126 +454,169 @@ describe('what keeps the entries on the device', () => {
   });
 });
 
-// -- decisions for the user ----------------------------------------------------------------
+it('tells a full Google storage from missing rights', async () => {
+  const { drive, anna } = await garden();
+  drive.fail = ({ kind }) =>
+    kind === 'update' ? { status: 403, reason: 'storageQuotaExceeded' } : undefined;
+  expect(await anna.enter(add('a')).sync()).toMatchObject({ status: 'full', ops: [add('a')] });
+});
 
-describe('two changes to the same entry', () => {
-  const contested = async () => {
-    const all = await garden(applyOps(EMPTY, [add('x')], NOW).text);
-    await all.ben.enter(edit('x', 1, 5)).sync();
-    all.anna.enter(edit('x', 1, 9), add('a'));
-    return all;
+// -- what the desktop did in between ---------------------------------------------------
+
+describe('a desktop save that an upload has replaced', () => {
+  const start = save(EMPTY, (doc) => doc.objects.push({ item_id: 'apple' }, { item_id: 'pear' }));
+  /** The desktop saves between Anna's last look and her upload. */
+  const race = async (change: (doc: Doc) => unknown) => {
+    const all = await garden(start);
+    const saved = save(start, change);
+    all.drive.onRequest = once('update', () => all.drive.write(all.file.id, saved, 'desktop'));
+    return { ...all, saved };
   };
+  const group = (doc: Doc) => (doc.objects = [{ item_id: 'group', children: doc.objects }]);
 
-  it('are left to the user; everything else goes through', async () => {
-    const { anna, cloud } = await contested();
-    const outcome = await anna.sync();
-    expect(outcome).toMatchObject({ status: 'ok', ops: [edit('x', 1, 9)] });
-    expect(outcome.conflicts).toEqual([{ op: edit('x', 1, 9), current: entry('x', 5) }]);
-    expect(quantityIn(cloud(), 'x')).toBe(5);
-    expect(idsIn(cloud())).toContain('a');
-    expect(outcome.written.map((item) => item.op.entry.id)).toEqual(['a']);
+  it.each([
+    ['deletes', dig('bed')],
+    ['groups', group],
+    ['changes the order', (doc: Doc) => doc.objects.reverse()],
+    ['moves', (doc: Doc) => (doc.objects[0] = { item_id: 'bed', x: 7 })],
+  ])('%s: exactly that comes back, with the new entry', async (_, change) => {
+    const { anna, cloud, saved } = await race(change);
+    expect(await anna.enter(add('a')).sync()).toMatchObject({ status: 'ok', check: 'ok', ops: [] });
+    expect(cloud()).toBe(applyOps(saved, [add('a')]).text);
   });
 
-  it('go through when the user insists', async () => {
-    const { anna, cloud } = await contested();
-    await anna.sync();
-    expect(await anna.sync({ force: ['edit-x-9'] })).toMatchObject({ ops: [], conflicts: [] });
-    expect(quantityIn(cloud(), 'x')).toBe(9);
+  /** The phone went into a pocket right after the upload, the desktop went on the next day. */
+  it('is not mistaken for one that the upload was made from', async () => {
+    const { drive, file, anna, cloud } = await garden(start);
+    const first = save(start, plant('plum'));
+    drive.write(file.id, first, 'desktop');
+    let gone = false;
+    drive.fail = ({ kind }) => {
+      if (gone) return 'before';
+      gone = kind === 'update';
+      return gone ? 'after' : undefined;
+    };
+    expect((await anna.enter(add('a')).sync()).status).toBe('offline');
+    drive.fail = () => undefined;
+    const second = save(cloud(), dig('bed'));
+    drive.write(file.id, second, 'desktop');
+    expect(await anna.sync()).toMatchObject({ status: 'ok', check: 'ok', ops: [] });
+    expect(cloud()).toBe(second);
+    expect(anna.stored).toMatchObject({ uploads: [], replacedSave: false });
+  });
+
+  it('is reported when the desktop has gone on from the upload', async () => {
+    const { drive, file, anna, cloud } = await race(plant('plum'));
+    await expect(anna.enter(add('a')).sync({ diesAfter: 2 })).rejects.toThrow('closed');
+    const later = save(cloud(), dig('bed'));
+    drive.onRequest = () => {};
+    drive.write(file.id, later, 'desktop');
+    expect(await anna.sync()).toMatchObject({ status: 'ok', check: 'replaced', ops: [] });
+    expect(cloud()).toBe(later);
+    expect(anna.stored.replacedSave).toBe(true);
+  });
+
+  it('goes back as it was when it comes from a newer desktop', async () => {
+    const { drive, file, anna, cloud } = await garden(start);
+    const newer = save(start, plant('plum')).replace('"1.5"', '"9.0"');
+    drive.onRequest = once('update', () => drive.write(file.id, newer, 'desktop'));
+    expect(await anna.enter(add('a')).sync()).toMatchObject({ status: 'newer', ops: [add('a')] });
+    expect(cloud()).toBe(newer);
   });
 });
 
-const missingAt = ({ stored }: Phone) =>
-  findMissing(stored.written, new Set(idsIn(stored.baseText)));
+it('changes nothing but the harvest in a real plan, whoever writes in between', async () => {
+  const original = readFileSync('tests/fixtures/plans/family-garden.ogp', 'utf8');
+  const bed = 'fab87235-87bd-4d6a-9270-6754e18cc663';
+  const drive = new FakeDrive();
+  const file = drive.addFile('Garten.ogp', original, { anna: 'writer', ben: 'writer' });
+  const anna = new Phone(drive, 'anna', file.id);
+  await anna.sync();
+  const [a, b] = [add('a', 1, bed), add('b', 2, bed)];
+  const bens = applyOps(original, [b]).text;
+  drive.onRequest = once('update', () => drive.write(file.id, bens, 'ben'));
+  expect(await anna.enter(a).sync()).toMatchObject({ status: 'ok', ops: [], check: 'ok' });
+  // Letter for letter what the two entries alone make of the file.
+  expect(drive.text(file.id) === applyOps(original, [a, b]).text).toBe(true);
+});
 
-describe('entries the desktop has overwritten', () => {
-  it('are noticed at the next sync and can be entered again', async () => {
-    const { drive, file, anna, cloud } = await garden();
-    const openOnDesktop = cloud();
-    await anna.enter(add('a')).sync();
-    expect(missingAt(anna)).toEqual([]);
-    drive.write(file.id, plantAt(openOnDesktop, 'apple'), 'desktop');
-    await anna.sync();
-    expect(missingAt(anna)).toEqual([add('a')]);
-    await anna.enter(...missingAt(anna)).sync();
-    expect(missingAt(anna)).toEqual([]);
-    expect(idsIn(cloud())).toEqual(['a']);
+// -- decisions for the user ----------------------------------------------------------------
+
+it('leaves two changes to one entry to the user; everything else goes through', async () => {
+  const { anna, ben, cloud } = await garden(applyOps(EMPTY, [add('x')]).text);
+  await ben.enter(edit('x', 1, 5)).sync();
+  const outcome = await anna.enter(edit('x', 1, 9), add('a')).sync();
+  expect(outcome).toMatchObject({ status: 'ok', ops: [edit('x', 1, 9)] });
+  expect(quantityIn(cloud(), 'x')).toBe(5);
+  expect(idsIn(cloud())).toContain('a');
+  expect(outcome.written.map((item) => item.id)).toEqual(['a']);
+});
+
+describe('what the desktop has overwritten', () => {
+  /** The desktop had the plan open all along. */
+  const overwrite = async (first: HarvestOp[], then: HarvestOp[]) => {
+    const all = await garden();
+    if (first.length) await all.anna.enter(...first).sync();
+    const opened = all.cloud();
+    await all.anna.enter(...then).sync();
+    expect(all.anna.undone).toEqual([]);
+    all.drive.write(all.file.id, save(opened, plant('apple')), 'desktop');
+    await all.anna.sync();
+    return all;
+  };
+
+  it.each([
+    ['a new entry', [], [add('a')], null, 1],
+    ['a corrected entry', [add('a')], [edit('a', 1, 2)], 1, 2],
+    ['an entry that is new and corrected', [], [add('a'), edit('a', 1, 2)], null, 2],
+    ['a deleted entry', [add('a')], [remove('a')], 1, undefined],
+  ] as const)('%s: noticed, and done again if wanted', async (_, first, then, found, wanted) => {
+    const { anna, cloud } = await overwrite([...first], [...then]);
+    expect(anna.undone.map(({ current }) => current?.quantity ?? null)).toEqual([found]);
+    await anna.enter(...anna.undone.map(redo)).sync();
+    expect(quantityIn(cloud(), 'a')).toBe(wanted);
     expect(itemsIn(cloud())).toEqual(['bed', 'apple']);
+    expect(anna.undone).toEqual([]);
   });
 
-  it('are remembered as they were last edited', async () => {
-    const { drive, file, anna } = await garden();
+  it('is told from a change somebody made afterwards', async () => {
+    const { anna, ben } = await garden();
     await anna.enter(add('a')).sync();
     await anna.enter(edit('a', 1, 2)).sync();
-    drive.write(file.id, EMPTY, 'desktop');
+    await ben.sync();
+    await ben.enter(edit('a', 2, 3)).sync();
     await anna.sync();
-    expect(missingAt(anna)).toMatchObject([
-      { type: 'add', entry: entry('a', 2), speciesName: 'Karotte' },
-    ]);
+    expect(anna.undone).toEqual([]);
   });
 
-  it("carry the species when only somebody else's entry was edited", async () => {
-    const doc = read(applyOps(EMPTY, [add('x')], NOW).text);
-    doc.harvest_logs.bed!.species_key = 'daucus carota';
-    const { drive, file, anna } = await garden(write(doc));
-    await anna.enter(edit('x', 1, 2)).sync();
-    drive.write(file.id, EMPTY, 'desktop');
+  it('is not reported when this device itself went back to the old value', async () => {
+    const { anna } = await garden();
+    await anna.enter(add('a')).sync();
+    await anna.enter(edit('a', 1, 2)).sync();
+    anna.enter(edit('a', 2, 1));
+    expect(anna.undone).toEqual([]);
     await anna.sync();
-    expect(missingAt(anna)).toMatchObject([
+    expect(anna.undone).toEqual([]);
+  });
+
+  it("carries the species, also of somebody else's entry", async () => {
+    const { drive, file, anna } = await garden(applyOps(EMPTY, [add('x')]).text);
+    await anna.enter(edit('x', 1, 2)).sync();
+    drive.write(file.id, save(EMPTY), 'desktop');
+    await anna.sync();
+    expect(anna.undone.map(redo)).toMatchObject([
       { type: 'add', speciesKey: 'daucus carota', entry: { id: 'x', quantity: 2 } },
     ]);
   });
 
-  it('are not missed when this device deleted them', async () => {
-    const { anna } = await garden();
-    await anna.enter(add('a')).sync();
-    await anna.enter(remove('a')).sync();
-    expect(anna.stored.written).toEqual([]);
-    expect(missingAt(anna)).toEqual([]);
-  });
-
-  it('are remembered for 120 days, and 200 at most', async () => {
+  it('is remembered for 120 days, and 200 at most', async () => {
     const { anna } = await garden();
     await anna.enter(add('old')).sync({ now: new Date('2027-01-01T00:00:00Z') });
     await anna.enter(...Array.from({ length: 205 }, (_, i) => add(`n${i}`))).sync();
     expect(anna.stored.written).toHaveLength(200);
-    expect(anna.stored.written[0]?.op.entry.id).toBe('n5');
+    expect(anna.stored.written[0]?.id).toBe('n5');
     await anna.enter(add('later')).sync({ now: new Date('2027-12-01T00:00:00Z') });
-    expect(anna.stored.written.map((item) => item.op.entry.id)).toEqual(['later']);
-  });
-});
-
-describe('putBack', () => {
-  const merge = (history: unknown[], theirs: unknown, ours: unknown) =>
-    JSON.parse(
-      putBack(history.map((v) => JSON.stringify(v)), JSON.stringify(theirs), JSON.stringify(ours)),
-    );
-
-  it('adds what they changed, keeps what we changed and takes nothing away', () => {
-    const base = { a: 1, b: 1, list: [{ id: 'x', n: 1 }, { id: 'y', n: 1 }] };
-    const theirs = { a: 2, b: 1, list: [{ id: 'x', n: 2 }, { id: 'z', n: 1 }], c: 1 };
-    const ours = { a: 1, b: 2, list: [{ id: 'x', n: 1, m: 1 }, { id: 'y', n: 1 }, { id: 'w' }] };
-    expect(merge([base], theirs, ours)).toEqual({
-      a: 2,
-      b: 2,
-      c: 1,
-      list: [{ id: 'x', n: 2, m: 1 }, { id: 'y', n: 1 }, { id: 'w' }, { id: 'z', n: 1 }],
-    });
-  });
-
-  it('tells a version that missed a change from one that has put it back', () => {
-    expect(merge([{ n: 1 }, { n: 2 }], { n: 1 }, { n: 2 })).toEqual({ n: 2 });
-    expect(merge([{ n: 1 }, { n: 2 }, { n: 1 }], { n: 2 }, { n: 1 })).toEqual({ n: 2 });
-  });
-
-  it('returns our very text when they add nothing', () => {
-    const ours = '{"n": 1.0,\n "a": [1, 2]}';
-    expect(putBack(['{"n": 1.0}'], '{"a":[1,2],"n":1.0}', ours)).toBe(ours);
-  });
-
-  it('keeps numbers as they are written', () => {
-    expect(putBack(['{"x":2400.0}'], '{"x":2400.0,"y":1.50}', '{"x":2400.0,"z":0}')).toBe(
-      '{\n  "x": 2400.0,\n  "z": 0,\n  "y": 1.50\n}',
-    );
+    expect(anna.stored.written.map((item) => item.id)).toEqual(['later']);
   });
 });
 
@@ -619,107 +633,108 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-const RUNS = Number(process.env.SYNC_RUNS ?? 150);
+const RUNS = Number(process.env.SYNC_RUNS ?? 200);
 
-describe.each([
-  ['a stand-in for applyOps', applyOps],
-  ['core/harvest', realApplyOps],
-] as const)('devices that write at the same time, with %s', (_, apply) => {
+describe('devices and a desktop that save at the same time', () => {
   /** Every request waits twice for its turn; chance decides who goes next. */
   async function play(seed: number, devices: number, trouble: boolean) {
     const random = mulberry32(seed);
     const drive = new FakeDrive();
     const users = Array.from({ length: devices }, (_, i) => `user${i}`);
-    const file = drive.addFile(
-      'Garten.ogp',
-      EMPTY,
-      Object.fromEntries(users.map((user) => [user, 'writer'])),
-    );
+    const rights = Object.fromEntries(users.map((user) => [user, 'writer' as const]));
+    const file = drive.addFile('Garten.ogp', EMPTY, rights);
     const waiting: (() => void)[] = [];
     drive.onRequest = drive.onAnswer = () => new Promise<void>((next) => waiting.push(next));
     if (trouble) {
       drive.fail = () => (random() < 0.04 ? (random() < 0.7 ? 'after' : 'before') : undefined);
     }
 
-    const phones = users.map((user) => new Phone(drive, user, file.id, apply));
-    const syncUntil = async (phone: Phone, done: () => boolean) => {
-      let force: string[] = [];
-      for (let tries = 0; !done(); tries++) {
+    const phones = users.map((user) => new Phone(drive, user, file.id));
+    const decided = new Set<string>();
+    const syncUntil = async (phone: Phone, isDone: () => boolean) => {
+      for (let tries = 0; !isDone(); tries++) {
         if (tries > 60) throw new Error(`seed ${seed}: ${phone.user} never finishes`);
         const diesAfter = trouble && random() < 0.15 ? Math.floor(random() * 7) : undefined;
         try {
-          // Asked about a conflict, these users always insist.
-          force = (await phone.sync({ diesAfter, force })).conflicts.map(({ op }) => op.opId);
+          const { status, ops } = await phone.sync({ diesAfter });
+          // Asked about a conflict, these users let the other change stand.
+          if (status === 'ok' && ops.length) {
+            for (const op of ops) decided.add(recordId(op));
+            phone.stored = { ...phone.stored, ops: [] };
+          }
         } catch (error) {
           if ((error as Error).message !== 'closed') throw error;
         }
       }
     };
-    const entered: string[] = [];
+    const settled = (phone: Phone) => () => !phone.stored.ops.length && !phone.stored.uploads.length;
     let running = devices;
     const live = async (phone: Phone) => {
       await syncUntil(phone, () => phone.stored.base !== null);
       for (let i = 0; i < 3; i++) {
         const id = `${phone.user}-${i}`;
-        entered.push(id);
-        const targetId = random() < 0.5 ? 'bed' : phone.user;
-        phone.enter(add(id, 1, targetId));
-        if (random() < 0.7) await syncUntil(phone, () => !phone.stored.ops.length);
-        phone.enter({ ...edit(id, 1, 2), targetId });
-        await syncUntil(phone, () => !phone.stored.ops.length);
+        phone.enter(add(id));
+        if (random() < 0.7) await syncUntil(phone, settled(phone));
+        if (random() < 0.5) phone.enter(random() < 0.7 ? edit(id, 1, 2) : remove(id));
+        await syncUntil(phone, settled(phone));
       }
       running--;
     };
 
-    const planted: string[] = [];
-    let failed = false;
+    // Somebody at a desktop that opens the plan now and then, and saves what it has open.
+    let opened = EMPTY;
+    let latest = EMPTY;
+    const work = () => {
+      if (random() < 0.5) opened = drive.text(file.id);
+      const id = `plant-${saves}`;
+      const change = [
+        plant(id),
+        plant(id),
+        (doc: Doc) => doc.objects.splice(Math.floor(random() * doc.objects.length), 1),
+        (doc: Doc) => (doc.objects = [{ item_id: `group-${id}`, children: doc.objects }]),
+      ][Math.floor(random() * 4)];
+      latest = opened = save(opened, change);
+      drive.write(file.id, latest, 'desktop');
+    };
+
+    let hasFailed = false;
     const lives = Promise.all(phones.map(live));
-    lives.catch(() => (failed = true));
-    while (running && !failed) {
+    lives.catch(() => (hasFailed = true));
+    while (running && !hasFailed) {
       // Chance decides only once every device stands in line: that keeps a seed repeatable.
       await new Promise((resolve) => setImmediate(resolve));
       if (waiting.length < running) continue;
       waiting.splice(Math.floor(random() * waiting.length), 1)[0]?.();
-      if (random() < 0.03) {
-        // Somebody at a desktop that has the newest version open.
-        planted.push(`plant-${planted.length}`);
-        drive.write(file.id, plantAt(drive.text(file.id), planted.at(-1) ?? ''), 'desktop');
-      }
+      if (random() < 0.03) work();
     }
     await lives;
     drive.onRequest = drive.onAnswer = () => {};
     drive.fail = () => undefined;
-    return { cloud: () => drive.text(file.id), phones, entered: entered.sort(), planted };
+    for (const phone of phones) await phone.sync();
+    return { text: drive.text(file.id), phones, latest, decided };
   }
 
-  /**
-   * Whether an entry carries its last edit is NOT promised here. When many devices write
-   * and repair within a few seconds, the short history may no longer show which of two
-   * values is the newer one, and an edit can fall back to the value before it.
-   */
   it.each([
-    ['two phones', 2],
-    ['three phones', 3],
-  ] as const)(`${RUNS} times %s: no entry and no plant is lost or doubled`, async (_, devices) => {
+    ['two phones', 2, false],
+    ['three phones', 3, false],
+    ['two phones with a bad network that are closed at any moment', 2, true],
+  ] as const)(`${RUNS} times %s: the last layout stands, and every change is there or missed`, async (_, devices, trouble) => {
     for (let seed = 1; seed <= RUNS; seed++) {
-      const { cloud, entered, planted } = await play(seed, devices, false);
-      expect(idsIn(cloud()).sort(), `seed ${seed}`).toEqual(entered);
-      expect(itemsIn(cloud()).sort(), `seed ${seed}`).toEqual(['bed', ...planted].sort());
-    }
-  }, 120_000);
+      const { text, phones, latest, decided } = await play(seed, devices, trouble);
+      // The layout is that of the last desktop save: nothing lost, doubled or brought back.
+      expect(read(text).objects, `seed ${seed}`).toEqual(read(latest).objects);
+      expect(desktopSave(text), `seed ${seed}`).toBe(desktopSave(latest));
 
-  /**
-   * A device that breaks off while it is putting back what it has overwritten cannot be
-   * relied on to finish. The device that wrote the entry still notices.
-   */
-  it(`${RUNS} times with a bad network and apps closed at any moment: every entry is there once, or missed`, async () => {
-    for (let seed = 1; seed <= RUNS; seed++) {
-      const { cloud, phones, entered } = await play(seed, 2, true);
-      for (const phone of phones) {
-        await phone.sync();
-        await phone.enter(...missingAt(phone)).sync();
+      const ids = idsIn(text);
+      expect(new Set(ids).size, `seed ${seed}: entries twice`).toBe(ids.length);
+      for (const { stored, undone, user } of phones) {
+        for (const { id, entry: wanted } of stored.written) {
+          const found = entriesIn(text).find((e) => e.id === id);
+          const isThere = wanted ? !!found && sameEntry({ ...entry(id), ...found }, wanted) : !found;
+          const isKnown = isThere || decided.has(id) || undone.some(({ item }) => item.id === id);
+          expect(isKnown, `seed ${seed}: ${user} knows nothing of ${id}`).toBe(true);
+        }
       }
-      expect(idsIn(cloud()).sort(), `seed ${seed}`).toEqual(entered);
     }
-  }, 120_000);
+  });
 });

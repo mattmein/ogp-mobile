@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { speciesLabel } from '../src/core/names';
+import { plantLabel, speciesLabel } from '../src/core/names';
 import { isNewerVersion, parsePlan, PlanFormatError, plantPresent } from '../src/core/plan';
 
 const dir = new URL('./fixtures/plans/', import.meta.url);
@@ -57,5 +57,33 @@ describe('speciesLabel', () => {
     expect(speciesLabel(tomato, 'de')).toBe('Tomate');
     expect(speciesLabel(tomato, 'en')).toBe('Tomato');
     expect(speciesLabel({ ...tomato, commonName: 'Omas Harzfeuer' }, 'de')).toBe('Omas Harzfeuer');
+  });
+});
+
+describe('trees of one name', () => {
+  const tree = (item_id: string, center_x: number, name = '') => ({
+    item_id,
+    object_type: 'TREE',
+    name,
+    center_x,
+    metadata: { plant_species: { common_name: 'Apple', scientific_name: 'Malus domestica' } },
+  });
+  const labels = (objects: unknown[]) => {
+    const plan = parsePlan(JSON.stringify({ objects }));
+    return Object.fromEntries(plan.plants.map((plant) => [plant.id, plantLabel(plant, 'en')]));
+  };
+
+  it('are numbered from left to right, whatever their order in the file', () => {
+    const [a, b] = [tree('a', 500), tree('b', 100)];
+    expect(labels([a, b])).toEqual({ a: 'Apple 2', b: 'Apple 1' });
+    expect(labels([b, a])).toEqual(labels([a, b]));
+  });
+
+  it('need no number when there is one, or when the gardener has named them', () => {
+    expect(labels([tree('a', 1)])).toEqual({ a: 'Apple' });
+    expect(labels([tree('a', 1, 'Boskoop'), tree('b', 2, 'Elstar')])).toEqual({
+      a: 'Boskoop',
+      b: 'Elstar',
+    });
   });
 });

@@ -1,7 +1,8 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { formatQuantity, unitLabel, UNITS } from '../core/harvest';
 import type { HarvestEntry, IsoDate, Lang } from '../core/types';
-import type { T } from '../i18n';
+import type { TextKey, T } from '../i18n';
+import { errorKey } from './errors';
 import { Sheet } from './Sheet';
 
 export type HarvestDraft = Pick<HarvestEntry, 'date' | 'quantity' | 'unit' | 'quality' | 'notes'>;
@@ -9,12 +10,18 @@ export type HarvestDraft = Pick<HarvestEntry, 'date' | 'quantity' | 'unit' | 'qu
 const offered = (lang: Lang): readonly string[] =>
   lang === 'de' ? UNITS.filter((unit) => unit !== 'lb' && unit !== 'oz') : UNITS;
 
-/** "2,5" and "2.5" mean the same; anything unclear is refused, never guessed. */
-export function parseQuantity(input: string): number | null {
+/**
+ * "2,5" and "2.5" mean the same. Anything unclear is refused, never guessed: "1.500" is
+ * one and a half thousand for a German, and "1,500" for an English reader.
+ */
+export function parseQuantity(input: string, lang: Lang): number | TextKey {
   const compact = input.trim().replace(/\s/g, '');
-  if (!/^\d+([.,]\d+)?$/.test(compact)) return null;
+  if (!/^\d+([.,]\d+)?$/.test(compact)) return 'quantityInvalid';
+  if ((lang === 'de' ? /^[1-9]\d*\.\d{3}$/ : /^[1-9]\d*,\d{3}$/).test(compact)) {
+    return 'quantityUnclear';
+  }
   const value = Number(compact.replace(',', '.'));
-  return Number.isFinite(value) && value > 0 ? value : null;
+  return Number.isFinite(value) && value > 0 ? value : 'quantityInvalid';
 }
 
 export function HarvestSheet(props: {
@@ -25,8 +32,9 @@ export function HarvestSheet(props: {
   today: IsoDate;
   lang: Lang;
   t: T;
-  onSave: (draft: HarvestDraft) => void;
-  onDelete: (() => void) | null;
+  /** Resolves when the entry is safe on this device. */
+  onSave: (draft: HarvestDraft) => Promise<void>;
+  onDelete: (() => Promise<void>) | null;
   onClose: () => void;
 }) {
   const { title, place, entry, defaultUnit, today, lang, t, onSave, onDelete, onClose } = props;
@@ -35,18 +43,34 @@ export function HarvestSheet(props: {
   const [date, setDate] = useState(entry?.date ?? today);
   const [quality, setQuality] = useState(entry?.quality ?? '');
   const [notes, setNotes] = useState(entry?.notes ?? '');
-  const [error, setError] = useState<'quantityInvalid' | 'dateInvalid' | null>(null);
+  const [error, setError] = useState<TextKey | null>(null);
+  const isSaving = useRef(false);
   const [asking, setAsking] = useState(false);
   const units = [...new Set([...offered(lang), unit])];
+
+  /** Once, however often it is tapped. A failure is said here: the sheet covers all else. */
+  const store = async (action: () => Promise<void>) => {
+    if (isSaving.current) return;
+    isSaving.current = true;
+    try {
+      await action();
+    } catch (cause) {
+      console.error(cause);
+      setError(errorKey(cause));
+      isSaving.current = false;
+    }
+  };
 
   const submit = (event: Event) => {
     event.preventDefault();
     // An untouched amount keeps its full precision instead of the rounded display.
     const untouched = entry && quantity === formatQuantity(entry.quantity, lang);
-    const value = untouched ? entry.quantity : parseQuantity(quantity);
-    if (value === null || value <= 0) return setError('quantityInvalid');
+    const value = untouched ? entry.quantity : parseQuantity(quantity, lang);
+    if (typeof value === 'string') return setError(value);
+    if (value <= 0) return setError('quantityInvalid');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError('dateInvalid');
-    onSave({ date, quantity: value, unit, quality: quality.trim(), notes: notes.trim() });
+    const draft = { date, quantity: value, unit, quality: quality.trim(), notes: notes.trim() };
+    void store(() => onSave(draft));
   };
 
   return (
@@ -65,7 +89,7 @@ export function HarvestSheet(props: {
             enterkeyhint="done"
             autofocus={!entry}
             value={quantity}
-            aria-invalid={error === 'quantityInvalid'}
+            aria-invalid={error === 'quantityInvalid' || error === 'quantityUnclear'}
             onInput={(event) => {
               setQuantity(event.currentTarget.value);
               setError(null);
@@ -112,7 +136,7 @@ export function HarvestSheet(props: {
             <button type="button" class="button quiet" onClick={() => setAsking(false)}>
               {t('cancel')}
             </button>
-            <button type="button" class="button danger" onClick={onDelete}>
+            <button type="button" class="button danger" onClick={() => void store(onDelete)}>
               {t('delete')}
             </button>
           </div>

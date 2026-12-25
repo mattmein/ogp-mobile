@@ -195,8 +195,9 @@ button:disabled { cursor: default; }
 
 /* ---- sheets ---- */
 .sheet {
-  width: 100%; max-width: 520px; max-height: 92dvh; margin: auto auto 0; padding: 0; border: 0;
-  border-radius: 22px 22px 0 0; background: var(--surface); color: inherit;
+  bottom: var(--keyboard, 0px); width: 100%; max-width: 520px; max-height: calc(92dvh - var(--keyboard, 0px));
+  margin: auto auto 0; padding: 0; border: 0; border-radius: 22px 22px 0 0;
+  background: var(--surface); color: inherit;
 }
 .sheet::backdrop { background: rgb(51 64 58 / .35); }
 .sheet-body { padding: 8px 16px calc(18px + env(safe-area-inset-bottom)); }

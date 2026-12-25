@@ -143,6 +143,7 @@ export function parsePlan(source: string): PlanModel {
       id,
       objectType,
       name: text(object.name),
+      number: null,
       speciesKey: species ? speciesKey(species) : '_unknown',
       commonName: text(species?.common_name) || text(object.plant_species),
       scientificName: text(species?.scientific_name),
@@ -155,6 +156,21 @@ export function parsePlan(source: string): PlanModel {
     plants.push(plant);
     plantById.set(id, plant);
     bed?.plantIds.push(id);
+  }
+
+  // Trees are harvested one by one, so two apple trees must be told apart.
+  const byName = new Map<string, { plant: Plant; x: number }[]>();
+  for (const object of flat) {
+    const plant = plantById.get(object.item_id ?? '');
+    if (plant?.objectType !== 'TREE') continue;
+    const key = `${plant.speciesKey}\n${plant.name.trim().toLowerCase()}`;
+    const x = num(object.center_x) ?? num(object.x) ?? 0;
+    byName.set(key, [...(byName.get(key) ?? []), { plant, x }]);
+  }
+  for (const trees of byName.values()) {
+    if (trees.length < 2) continue;
+    trees.sort((a, b) => a.x - b.x || (a.plant.id < b.plant.id ? -1 : 1));
+    trees.forEach(({ plant }, i) => (plant.number = i + 1));
   }
 
   const succession: SuccessionEntry[] = [];
@@ -174,17 +190,14 @@ export function parsePlan(source: string): PlanModel {
   }
 
   const canvas = dict(data.canvas);
-  const location = dict(data.location);
-  const frost = dict(location.frost_dates);
+  const frost = dict(dict(data.location).frost_dates);
   const version = String(data.version ?? '1.0');
   return {
     version,
     readOnly: isNewerVersion(version),
     canvas: { width: num(canvas.width) ?? 5000, height: num(canvas.height) ?? 3000 },
-    location: text(location.name),
     lastFrost: text(frost.last_spring_frost) || null,
     firstFrost: text(frost.first_fall_frost) || null,
-    northAngleDeg: num(data.north_angle_deg) ?? 0,
     objects,
     hiddenLayers: new Set(
       (Array.isArray(data.layers) ? data.layers : [])

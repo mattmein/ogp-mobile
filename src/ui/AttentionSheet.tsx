@@ -1,31 +1,42 @@
 import { formatQuantity, unitLabel } from '../core/harvest';
-import type { HarvestEntry, HarvestOp, Lang } from '../core/types';
+import type { HarvestEntry, Lang } from '../core/types';
 import { formatDate, type T } from '../i18n';
+import type { Undone } from '../store/ledger';
+import type { Conflict, Snapshot } from '../store/session';
 import { Sheet } from './Sheet';
 
-export interface Conflict {
-  op: HarvestOp;
-  current: HarvestEntry | null;
-}
-
-/** The two cases the app never decides on its own. */
+/** The cases the app never decides on its own. */
 export function AttentionSheet(props: {
-  conflicts: Conflict[];
-  missing: Extract<HarvestOp, { type: 'add' }>[];
+  snapshot: Snapshot;
   nameOf: (targetId: string) => string;
   lang: Lang;
   t: T;
-  onTakeMine: (op: HarvestOp) => void;
-  onKeepTheirs: (op: HarvestOp) => void;
-  onRestore: (entryId: string) => void;
-  onLetGo: (entryId: string) => void;
+  onResolve: (conflict: Conflict, choice: 'mine' | 'theirs') => void;
+  onSettle: (undone: Undone, again: boolean) => void;
+  onUnderstood: () => void;
   onClose: () => void;
 }) {
-  const { conflicts, missing, nameOf, lang, t } = props;
-  const amount = (entry: HarvestEntry | null) =>
+  const { snapshot, nameOf, lang, t, onResolve, onSettle } = props;
+  const { conflicts, undone, stored } = snapshot;
+  const describe = (entry: HarvestEntry | null) =>
     entry
-      ? `${formatQuantity(entry.quantity, lang)} ${unitLabel(entry.unit, lang)}, ${formatDate(entry.date, lang, true)}`
+      ? [
+          `${formatQuantity(entry.quantity, lang)} ${unitLabel(entry.unit, lang)}`,
+          entry.date && formatDate(entry.date, lang, true),
+          entry.quality,
+          entry.notes,
+        ]
+          .filter(Boolean)
+          .join(', ')
       : t('deleted');
+  const versus = (mine: HarvestEntry | null, theirs: HarvestEntry | null) => (
+    <div class="versus">
+      <span class="muted">{t('mine')}</span>
+      <span>{describe(mine)}</span>
+      <span class="muted">{t('theirs')}</span>
+      <span>{describe(theirs)}</span>
+    </div>
+  );
   return (
     <Sheet title={t('needsAttention')} closeLabel={t('close')} onClose={props.onClose}>
       <div class="attention">
@@ -34,20 +45,15 @@ export function AttentionSheet(props: {
             <h3>{t('conflictTitle')}</h3>
             <p class="muted">{t('conflictText')}</p>
             <ul>
-              {conflicts.map(({ op, current }) => (
-                <li key={op.opId}>
-                  <strong>{nameOf(op.targetId)}</strong>
-                  <div class="versus">
-                    <span class="muted">{t('mine')}</span>
-                    <span>{amount(op.type === 'delete' ? null : op.entry)}</span>
-                    <span class="muted">{t('theirs')}</span>
-                    <span>{amount(current)}</span>
-                  </div>
+              {conflicts.map((conflict) => (
+                <li key={conflict.op.opId}>
+                  <strong>{nameOf(conflict.op.targetId)}</strong>
+                  {versus(conflict.op.type === 'delete' ? null : conflict.op.entry, conflict.current)}
                   <div class="actions">
-                    <button type="button" class="button quiet" onClick={() => props.onKeepTheirs(op)}>
+                    <button type="button" class="button quiet" onClick={() => onResolve(conflict, 'theirs')}>
                       {t('keepTheirs')}
                     </button>
-                    <button type="button" class="button" onClick={() => props.onTakeMine(op)}>
+                    <button type="button" class="button" onClick={() => onResolve(conflict, 'mine')}>
                       {t('takeMine')}
                     </button>
                   </div>
@@ -56,27 +62,37 @@ export function AttentionSheet(props: {
             </ul>
           </section>
         )}
-        {missing.length > 0 && (
+        {undone.length > 0 && (
           <section>
-            <h3>{t('missingTitle')}</h3>
-            <p class="muted">{t('missingText')}</p>
+            <h3>{t('undoneTitle')}</h3>
+            <p class="muted">{t('undoneText')}</p>
             <ul>
-              {missing.map((op) => (
-                <li key={op.entry.id}>
-                  <span>
-                    <strong>{nameOf(op.targetId) || op.speciesName}</strong>: {amount(op.entry)}
-                  </span>
+              {undone.map((change) => (
+                <li key={change.item.id}>
+                  <strong>{nameOf(change.item.targetId) || change.item.speciesName}</strong>
+                  {versus(change.item.entry, change.current)}
                   <div class="actions">
-                    <button type="button" class="button quiet" onClick={() => props.onLetGo(op.entry.id)}>
+                    <button type="button" class="button quiet" onClick={() => onSettle(change, false)}>
                       {t('letGo')}
                     </button>
-                    <button type="button" class="button" onClick={() => props.onRestore(op.entry.id)}>
-                      {t('restore')}
+                    <button type="button" class="button" onClick={() => onSettle(change, true)}>
+                      {t(change.item.entry ? 'restore' : 'redoDelete')}
                     </button>
                   </div>
                 </li>
               ))}
             </ul>
+          </section>
+        )}
+        {stored.replacedSave && (
+          <section>
+            <h3>{t('replacedTitle')}</h3>
+            <p>{t('replacedText')}</p>
+            <div class="actions">
+              <button type="button" class="button" onClick={props.onUnderstood}>
+                {t('understood')}
+              </button>
+            </div>
           </section>
         )}
       </div>

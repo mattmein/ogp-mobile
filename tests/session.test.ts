@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { entriesOf } from '../src/core/harvest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyOps, entriesOf } from '../src/core/harvest';
 import type { HarvestEntry, HarvestOp } from '../src/core/types';
-import { PlanDb, type StoredPlan } from '../src/store/db';
+import { PlanDb } from '../src/store/db';
 import { PlanSession } from '../src/store/session';
 import { FakeDrive } from './support/fakeDrive';
 
@@ -30,6 +30,14 @@ const add = (id: string, quantity = 1): HarvestOp => ({
   entry: entry(id, quantity),
   noteText: 'n',
 });
+const edit = (id: string, from: number, to: number): HarvestOp => ({
+  type: 'edit',
+  opId: `op-${id}-${from}-${to}`,
+  targetId: target,
+  entry: entry(id, to),
+  noteText: 'n',
+  base: entry(id, from),
+});
 
 let db: PlanDb;
 let drive: FakeDrive;
@@ -43,13 +51,20 @@ beforeEach(() => {
   signedIn = true;
 });
 
-async function open(source: 'drive' | 'local', extra: Partial<StoredPlan> = {}) {
+async function open(source: 'drive' | 'local') {
   const file = drive.addFile('g.ogp', text, { anna: 'writer' });
   const client = drive.client('anna');
   const key = `${source}:${source === 'drive' ? file.id : ''}${runs}`;
   const base = source === 'drive' ? await client.getMeta(file.id) : null;
-  const plan = { ops: [], written: [], openedAt: '2027-07-10T00:00:00Z', unsaved: false };
-  await db.put({ key, name: 'g.ogp', source, baseText: text, base, ...plan, ...extra });
+  const plan = {
+    ops: [],
+    uploads: [],
+    replacedSave: false,
+    written: [],
+    openedAt: '2027-07-10T00:00:00Z',
+    unsaved: false,
+  };
+  await db.put({ key, name: 'g.ogp', source, baseText: text, base, ...plan });
   const session = await PlanSession.open(key, { db, drive: client, hasToken: () => signedIn });
   if (!session) throw new Error('not stored');
   return { session, file, key };
@@ -110,7 +125,7 @@ describe('a shared plan', () => {
     drive.write(file.id, text.replace(/"version": "1\.\d"/, '"version": "9.0"'), 'anna');
     signedIn = true;
     await session.sync();
-    expect(session.get().status).toBe('read-only');
+    expect(session.get().status).toBe('newer');
     expect(session.get().plan.readOnly).toBe(true);
     expect(session.get().stored.ops).toHaveLength(1);
     const again = await PlanSession.open(key, { db, drive: drive.client('anna') });
@@ -126,4 +141,117 @@ describe('a shared plan', () => {
     expect(session.get().stored).toMatchObject({ baseText: text, ops: [{ opId: 'op-a' }] });
     expect(drive.text(file.id)).toBe('broken');
   });
+});
+
+describe('a run that ends late', () => {
+  /** The first request hangs until it is let go, and fails then. */
+  const hang = () => {
+    let release = () => {};
+    const held = new Promise<void>((next) => (release = next));
+    let isFirst = true;
+    drive.fail = () => (isFirst ? 'before' : undefined);
+    drive.onRequest = () => {
+      if (!isFirst) return undefined;
+      isFirst = false;
+      return held;
+    };
+    return () => release();
+  };
+
+  it('does not bring back an entry that was deleted meanwhile', async () => {
+    const { session, file, key } = await open('drive');
+    const release = hang();
+    const late = session.record(add('a')).then(() => session.sync());
+    await vi.waitFor(() => expect(drive.log.length).toBeGreaterThan(1));
+    const again = await PlanSession.open(key, { db, drive: drive.client('anna'), hasToken: () => true });
+    if (!again) throw new Error('not stored');
+    await again.record({ type: 'delete', opId: 'op-delete', targetId: target, base: entry('a') });
+    release();
+    await late;
+    await again.sync();
+    await session.sync();
+    expect(own(ids(JSON.parse(drive.text(file.id)).harvest_logs))).toEqual([]);
+    expect((await db.get(key))?.ops).toEqual([]);
+  });
+
+  it('leaves what another tab has noted down', async () => {
+    const { session, key } = await open('drive');
+    const other = await PlanSession.open(key, { db, drive: drive.client('anna'), hasToken: () => true });
+    await Promise.all([session.record(add('a')), other?.record(add('b'))]);
+    await Promise.all([session.sync(), other?.sync()]);
+    const stored = await db.get(key);
+    expect(stored?.ops).toEqual([]);
+    expect(stored?.written.map((item) => item.id).sort()).toEqual(['a', 'b']);
+  });
+});
+
+describe('two changes to one entry', () => {
+  const contested = async (theirs: HarvestOp) => {
+    const all = await open('drive');
+    await all.session.record(add('a'));
+    await all.session.sync();
+    drive.write(all.file.id, applyOps(drive.text(all.file.id), [theirs]).text, 'ben');
+    signedIn = false;
+    await all.session.record(edit('a', 1, 2));
+    await all.session.record(edit('a', 2, 3));
+    signedIn = true;
+    await all.session.sync();
+    signedIn = false; // the token has run out before the user decides
+    const quantities = () =>
+      entriesOf(JSON.parse(drive.text(all.file.id)).harvest_logs ?? {}, [target])
+        .filter(({ entry: e }) => e.id === 'a')
+        .map(({ entry: e }) => e.quantity);
+    return { ...all, quantities };
+  };
+
+  it('are one question, and the answer survives until the next sign-in', async () => {
+    const { session, key, quantities } = await contested(edit('a', 1, 8));
+    const [conflict, ...more] = session.get().conflicts;
+    expect(more).toEqual([]);
+    expect(conflict).toMatchObject({ op: { entry: { quantity: 3 } }, current: { quantity: 8 } });
+    if (conflict) await session.resolve(conflict, 'mine');
+    expect(session.get().conflicts).toEqual([]);
+    const again = await PlanSession.open(key, { db, drive: drive.client('anna'), hasToken: () => true });
+    await again?.sync();
+    expect(again?.get()).toMatchObject({ status: 'ok', stored: { ops: [] } });
+    expect(quantities()).toEqual([3]);
+  });
+
+  it('can end with theirs', async () => {
+    const { session, quantities } = await contested(edit('a', 1, 8));
+    const [conflict] = session.get().conflicts;
+    if (conflict) await session.resolve(conflict, 'theirs');
+    expect(session.get()).toMatchObject({ conflicts: [], undone: [], stored: { ops: [] } });
+    expect(quantities()).toEqual([8]);
+  });
+
+  it('can bring an entry back that they have deleted', async () => {
+    const { session, quantities } = await contested({
+      type: 'delete',
+      opId: 'x',
+      targetId: target,
+      base: entry('a'),
+    });
+    expect(quantities()).toEqual([]);
+    const [conflict] = session.get().conflicts;
+    expect(conflict?.current).toBeNull();
+    if (conflict) await session.resolve(conflict, 'mine');
+    signedIn = true;
+    await session.sync();
+    expect(quantities()).toEqual([3]);
+  });
+});
+
+it('offers what the desktop has overwritten, once', async () => {
+  const { session, file } = await open('drive');
+  await session.record(add('a'));
+  await session.sync();
+  drive.write(file.id, text, 'anna');
+  await session.sync();
+  const [undone] = session.get().undone;
+  expect(undone).toMatchObject({ item: { id: 'a' }, current: null });
+  if (undone) await session.settle(undone, false);
+  await session.sync();
+  expect(session.get().undone).toEqual([]);
+  expect(drive.text(file.id)).toBe(text);
 });
