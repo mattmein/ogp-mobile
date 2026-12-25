@@ -9,12 +9,6 @@ export interface WrittenEntry {
   at: string;
 }
 
-/** The state of the cloud file that `baseText` belongs to. */
-export interface CloudBase extends DriveFile {
-  /** Revision id of an own upload on top of it whose check was cut short. */
-  unchecked?: string;
-}
-
 export interface StoredPlan {
   /** `drive:<fileId>` or `local:<uuid>` */
   key: string;
@@ -23,7 +17,7 @@ export interface StoredPlan {
   source: 'drive' | 'local';
   /** Last content known from the cloud, or of the opened file. */
   baseText: string;
-  base: CloudBase | null;
+  base: DriveFile | null;
   /** Not yet in the cloud. */
   ops: HarvestOp[];
   /** Entries this device has put into the file. */

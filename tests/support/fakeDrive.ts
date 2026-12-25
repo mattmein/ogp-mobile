@@ -15,7 +15,7 @@ export interface FakeFile {
   trashed: boolean;
   /** User → may write. */
   rights: Record<string, 'reader' | 'writer'>;
-  /** Picked in or created by the app (scope `drive.file`). */
+  /** Picked in the app before (scope `drive.file`). */
   openToApp: boolean;
   revisions: FakeRevision[];
 }
@@ -23,7 +23,7 @@ export interface FakeRequest {
   user: string;
   method: string;
   url: URL;
-  kind: 'list' | 'meta' | 'download' | 'revisions' | 'revision' | 'update' | 'create';
+  kind: 'list' | 'meta' | 'download' | 'revisions' | 'revision' | 'update';
   headers: Headers;
   body: string;
 }
@@ -33,7 +33,7 @@ type Failure =
   | 'before'
   | 'after';
 
-const hash = (kind: string, bytes: Buffer) => createHash(kind).update(bytes).digest('hex');
+const md5 = (bytes: Buffer) => createHash('md5').update(bytes).digest('hex');
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 const refuse = (status: number, reason: string) =>
   json({ error: { code: status, message: reason, errors: [{ reason }] } }, status);
@@ -45,6 +45,8 @@ export class FakeDrive {
   /** Every wait of the clients, in milliseconds. */
   readonly sleeps: number[] = [];
   pageSize = 100;
+  /** So many requests for the revisions are answered without the newest one. */
+  revisionLag = 0;
   /** Runs before the server looks at a request, and before its answer arrives. */
   onRequest: (request: FakeRequest) => unknown = () => {};
   onAnswer: (request: FakeRequest) => unknown = () => {};
@@ -122,7 +124,6 @@ export class FakeDrive {
 
   private kindOf(method: string, { pathname, searchParams }: URL): FakeRequest['kind'] {
     if (method === 'PATCH') return 'update';
-    if (method === 'POST') return 'create';
     if (pathname.endsWith('/files')) return 'list';
     if (pathname.endsWith('/revisions')) return 'revisions';
     if (pathname.includes('/revisions/')) return 'revision';
@@ -137,15 +138,6 @@ export class FakeDrive {
       );
       return this.page(url, 'files', visible.map((file) => this.meta(file, user)));
     }
-    if (kind === 'create') {
-      const parts = body.split(/--ogp-[\w-]+(?:--)?\r?\n?/).filter(Boolean);
-      const [meta = '', media = ''] = parts.map((part) =>
-        part.slice(part.indexOf('\r\n\r\n') + 4).replace(/\r\n$/, ''),
-      );
-      const { name } = JSON.parse(meta) as { name: string };
-      return json(this.meta(this.addFile(name, media, { [user]: 'writer' }), user));
-    }
-
     const [, , , , id = '', , revisionId = ''] = url.pathname
       .replace('/upload/', '/')
       .split('/')
@@ -157,12 +149,11 @@ export class FakeDrive {
         return json(this.meta(file, user));
       case 'download':
         return new Response(new Uint8Array(this.head(file).bytes));
-      case 'revisions':
-        return this.page(
-          url,
-          'revisions',
-          file.revisions.map((r) => ({ id: r.id, md5Checksum: hash('md5', r.bytes) })),
-        );
+      case 'revisions': {
+        const shown = this.revisionLag-- > 0 ? file.revisions.slice(0, -1) : file.revisions;
+        const items = shown.map((r) => ({ id: r.id, md5Checksum: md5(r.bytes) }));
+        return this.page(url, 'revisions', items);
+      }
       case 'revision': {
         const revision = file.revisions.find((r) => r.id === revisionId);
         return revision ? new Response(new Uint8Array(revision.bytes)) : refuse(404, 'notFound');
@@ -195,8 +186,7 @@ export class FakeDrive {
       id: file.id,
       name: file.name,
       headRevisionId: head.id,
-      md5Checksum: hash('md5', head.bytes),
-      sha256Checksum: hash('sha256', head.bytes),
+      md5Checksum: md5(head.bytes),
       modifiedTime: head.modifiedTime,
       trashed: file.trashed,
       shared: Object.keys(file.rights).length > 1,

@@ -4,11 +4,10 @@
  * after about an hour the user is sent there again.
  */
 
-/** The app sees only files the user picked in it or it created itself. */
+/** The app sees only the files its users have picked in it. */
 export const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
-const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const PENDING_KEY = 'ogp-mobile.sign-in';
 const TOKEN_KEY = 'ogp-mobile.token';
 /** A token this close to its end is not worth starting a sync with. */
@@ -60,9 +59,6 @@ export class AuthError extends Error {
 export interface SignInOptions {
   /** Handed back by `finishSignIn`: where the user wants to go on. */
   returnTo?: string;
-  /** Mail address of the account to suggest. */
-  loginHint?: string;
-  prompt?: 'none' | 'consent' | 'select_account';
 }
 
 interface Pending {
@@ -76,7 +72,7 @@ const redirectUri = ({ origin, pathname }: Pick<Location, 'origin' | 'pathname'>
 
 /** Leaves the page. */
 export function startSignIn(
-  { returnTo, loginHint, prompt }: SignInOptions = {},
+  { returnTo }: SignInOptions = {},
   page: Pick<Location, 'origin' | 'pathname' | 'assign'> = location,
 ): void {
   const config = cloudConfig();
@@ -97,8 +93,6 @@ export function startSignIn(
     scope: SCOPE,
     state,
   });
-  if (loginHint) params.set('login_hint', loginHint);
-  if (prompt) params.set('prompt', prompt);
   page.assign(`${AUTH_URL}?${params}`);
 }
 
@@ -190,19 +184,10 @@ export function currentToken(): string | null {
   return null;
 }
 
-/** Signs out here, and asks Google to withdraw the token. */
-export async function forgetToken(fetchFn: typeof fetch = (i, init) => fetch(i, init)): Promise<void> {
-  const value = (token ?? storedToken())?.value;
+/**
+ * Signs out on this device only. Revoking the token at Google would withdraw the user's
+ * consent, and with it the access of all their devices.
+ */
+export function forgetToken(): void {
   keepToken(null);
-  if (!value) return;
-  try {
-    // Google answers this address without CORS headers; the request counts all the same.
-    await fetchFn(REVOKE_URL, {
-      method: 'POST',
-      mode: 'no-cors',
-      body: new URLSearchParams({ token: value }),
-    });
-  } catch {
-    // Offline: the token ends by itself within the hour.
-  }
 }

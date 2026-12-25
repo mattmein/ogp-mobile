@@ -248,7 +248,7 @@ export function App() {
             }}
             onSignOut={() =>
               run(async () => {
-                await forgetToken();
+                forgetToken();
                 setPlans(await db.list());
               })
             }

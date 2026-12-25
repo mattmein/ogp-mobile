@@ -103,13 +103,6 @@ describe('writing', () => {
     expect(request?.url.searchParams.get('uploadType')).toBe('media');
     expect(request?.headers.get('Content-Type')).toBe('application/json');
   });
-
-  it('creates a file with name and content', async () => {
-    const { drive, anna } = setUp();
-    const created = await anna.create('Neu "1".ogp', '{\n  "a": "ü"\n}');
-    expect(created).toMatchObject({ name: 'Neu "1".ogp', canEdit: true, shared: false });
-    expect(drive.text(created.id)).toBe('{\n  "a": "ü"\n}');
-  });
 });
 
 describe('failures', () => {
@@ -149,10 +142,9 @@ describe('failures', () => {
     const { drive, file, anna } = setUp();
     drive.fail = () => ({ status: 503 });
     expect((await failure(anna.update(file.id, '{}'))).kind).toBe('server');
-    expect((await failure(anna.create('n.ogp', '{}'))).kind).toBe('server');
     drive.fail = () => 'after';
     expect((await failure(anna.update(file.id, '{"b":1}'))).kind).toBe('offline');
-    expect(drive.log).toHaveLength(3);
+    expect(drive.log).toHaveLength(2);
     expect(drive.text(file.id)).toBe('{"b":1}');
   });
 

@@ -5,7 +5,6 @@ export interface DriveFile {
   name: string;
   headRevisionId: string | null;
   md5Checksum: string | null;
-  sha256Checksum?: string | null;
   modifiedTime: string;
   canEdit: boolean;
   trashed: boolean;
@@ -48,9 +47,8 @@ export class DriveError extends Error {
 const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const FILE_FIELDS =
-  'id,name,headRevisionId,md5Checksum,sha256Checksum,modifiedTime,trashed,shared,driveId,' +
+  'id,name,headRevisionId,md5Checksum,modifiedTime,trashed,shared,driveId,' +
   'capabilities(canEdit,canModifyContent),lastModifyingUser(displayName)';
-const JSON_TYPE = 'application/json';
 /** Without a limit a dead connection keeps the request, and with it the sync, forever. */
 const READ_TIMEOUT_MS = 45_000;
 const WRITE_TIMEOUT_MS = 120_000;
@@ -71,7 +69,6 @@ function toFile(value: unknown): DriveFile {
     name: text(file.name) ?? '',
     headRevisionId: text(file.headRevisionId),
     md5Checksum: text(file.md5Checksum),
-    sha256Checksum: text(file.sha256Checksum),
     modifiedTime: text(file.modifiedTime) ?? '',
     // A locked file can be edited by role, but its content cannot be modified.
     canEdit: can.canEdit === true && can.canModifyContent !== false,
@@ -120,7 +117,7 @@ export class DriveClient {
     private readonly sleep: (ms: number) => Promise<void> = pause,
   ) {}
 
-  /** The `.ogp` files this app may see: picked before, or created by it. Newest first. */
+  /** The `.ogp` files this app may see: those picked in it before. Newest first. */
   async listPlans(): Promise<DriveFile[]> {
     const files = await this.pages(API, 'files', FILE_FIELDS, {
       q: 'trashed = false',
@@ -161,25 +158,7 @@ export class DriveClient {
       supportsAllDrives: 'true',
       fields: FILE_FIELDS,
     });
-    const init = { method: 'PATCH', headers: { 'Content-Type': JSON_TYPE }, body: content };
-    return toFile(parse(await this.send(url, init)));
-  }
-
-  /** A new file in the user's own "My Drive". Never repeated on failure, see `update`. */
-  async create(name: string, content: string): Promise<DriveFile> {
-    const url = withParams(UPLOAD, {
-      uploadType: 'multipart',
-      supportsAllDrives: 'true',
-      fields: FILE_FIELDS,
-    });
-    const boundary = `ogp-${crypto.randomUUID()}`;
-    const part = (body: string) =>
-      `--${boundary}\r\nContent-Type: ${JSON_TYPE}; charset=UTF-8\r\n\r\n${body}\r\n`;
-    const init = {
-      method: 'POST',
-      headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
-      body: `${part(JSON.stringify({ name, mimeType: JSON_TYPE }))}${part(content)}--${boundary}--`,
-    };
+    const init = { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: content };
     return toFile(parse(await this.send(url, init)));
   }
 
