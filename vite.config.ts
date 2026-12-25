@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import preact from '@preact/preset-vite';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
@@ -33,7 +32,7 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   // Relative, so the same build works under https://<user>.github.io/ogp-mobile/ and at a root.
   base: './',
-  plugins: [preact(), serviceWorker()],
+  plugins: [serviceWorker()],
   build: { target: 'es2022', sourcemap: false },
   test: { include: ['tests/**/*.test.{ts,tsx}'], environment: 'node' },
 });
