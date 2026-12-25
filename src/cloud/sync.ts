@@ -251,7 +251,8 @@ async function putBack(
     // versions are looked at: with a gap, an old save would look like a new one.
     const involved = revisions.filter((_, i) => i !== at && i >= from - OLDER_LIMIT);
     const found = await inTurn(involved, (r) => cloud.saveOf(r));
-    const saves = [...new Set([...found, desktopSave(text)])].filter((save) => save !== undefined);
+    if (found.includes(undefined)) return unknown;
+    const saves = [...new Set([...found, desktopSave(text)])];
     const newest = saves.at(-1);
     if (desktopSave(text) !== newest) {
       const version = involved[found.lastIndexOf(newest)];

@@ -483,6 +483,24 @@ describe('an upload that could not be checked yet', () => {
     expect(idsIn(cloud())).toEqual(['a', 'b']);
   });
 
+  it('leaves the file alone when a version that shows the order cannot be read', async () => {
+    const { drive, file, anna, cloud } = await garden();
+    const first = file.revisions[0]?.id;
+    drive.write(file.id, save(EMPTY, plant('apple')), 'desktop');
+    await anna.sync();
+    const newest = cloud();
+    // A phone that was behind brings the first save up again in the last moment.
+    const behind = applyOps(EMPTY, [add('b')]).text;
+    drive.onRequest = once('update', () => drive.write(file.id, behind, 'ben'));
+    drive.fail = ({ url }) => (url.pathname.endsWith(`/revisions/${first}`) ? { status: 403 } : undefined);
+    expect(await anna.enter(add('a')).sync()).toMatchObject({ status: 'ok', check: 'unknown', ops: [] });
+    expect(cloud()).toBe(applyOps(newest, [add('a')]).text);
+    drive.fail = () => undefined;
+    expect(await anna.sync()).toMatchObject({ status: 'ok', check: 'ok' });
+    expect(itemsIn(cloud())).toEqual(['bed', 'apple']);
+    expect(idsIn(cloud()).sort()).toEqual(['a', 'b']);
+  });
+
   it('is found by its size, without downloading the others', async () => {
     const { drive, file, anna, cloud } = await garden();
     let isGone = false;
