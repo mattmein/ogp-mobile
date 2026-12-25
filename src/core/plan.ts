@@ -147,6 +147,7 @@ export function parsePlan(source: string): PlanModel {
       commonName: text(species?.common_name) || text(object.plant_species),
       scientificName: text(species?.scientific_name),
       bedId: bed?.id ?? null,
+      edible: species?.edible === true,
       calendar: species ? readCalendar(species) : null,
       planted: strictIsoDate(instance.planting_date),
       removed: strictIsoDate(instance.removal_date),
@@ -175,7 +176,7 @@ export function parsePlan(source: string): PlanModel {
   const canvas = dict(data.canvas);
   const location = dict(data.location);
   const frost = dict(location.frost_dates);
-  const version = typeof data.version === 'string' ? data.version : '1.0';
+  const version = String(data.version ?? '1.0');
   return {
     version,
     readOnly: isNewerVersion(version),

@@ -1,0 +1,45 @@
+# ogp-mobile: rules for coding agents
+
+Slim PWA that reads `.ogp` plans of [Open Garden Planner](https://github.com/cofade/open-garden-planner)
+("the desktop"). Read-only layout; the only thing it writes are harvest entries. User-facing texts in
+German and English, code and comments in English.
+
+## Commands
+
+```bash
+npm ci
+npm test            # vitest
+npm run build       # tsc + vite, writes dist/ and dist/sw.js
+npm run e2e         # Playwright against the built app (build first)
+node tools/icons.mjs                      # PNG icons from public/icon.svg
+python tools/desktop_golden.py <desktop>  # test fixtures from the real desktop code
+```
+
+## Rules that must hold
+
+1. **Lossless.** Never write a plan through `JSON.stringify`. All writing goes through
+   `applyOps` (`src/core/harvest.ts`): it changes only `harvest_logs`, `garden_journal_notes` and
+   `metadata.modified`, keeps unknown keys, number spelling and the version. No keys of our own: the
+   desktop drops what it does not know.
+2. **Never write "our copy".** A change is a `HarvestOp` that is replayed on the newest file. It leaves
+   the queue only when the cloud text shows it (`src/cloud/sync.ts`, ADR-002).
+3. **The desktop decides what a date or a species means.** `src/core/calendar.ts` follows
+   `services/task_generator.py`; tests compare with golden data written by the desktop's own code. After
+   a desktop change regenerate the fixtures, do not edit them by hand.
+4. A file newer than `MAX_VERSION` is shown, never written.
+5. Tokens stay in memory and sessionStorage. No secret in the repository, no telemetry, no other server
+   than Google's.
+6. Every visible text goes into `src/i18n.ts`, in both languages (a missing key does not compile).
+7. Runtime dependency: Preact only. A new one needs an ADR in `docs/adr/`.
+8. Work on a feature branch, end with a draft PR; never commit to `main`.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `src/core/` | plan model, calendar, geometry, harvest, lossless JSON. No UI, no I/O. |
+| `src/cloud/` | Google sign-in, picker, Drive client, sync |
+| `src/store/` | IndexedDB, and `session.ts`: one open plan with its queue |
+| `src/ui/` | Preact components; `rows.ts` holds what the lists show |
+| `src/sw.js` | service worker, completed by `vite.config.ts` |
+| `tests/`, `e2e/` | unit tests with desktop fixtures; browser tests |

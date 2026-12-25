@@ -54,9 +54,6 @@ from open_garden_planner.core.plan_timeline import plant_present  # noqa: E402
 from open_garden_planner.core.project import ProjectManager  # noqa: E402
 from open_garden_planner.models.harvest_log import HarvestRecord  # noqa: E402
 from open_garden_planner.models.plant_data import species_key  # noqa: E402
-from open_garden_planner.services.harvest_aggregation import (  # noqa: E402
-    aggregate_by_species_year,
-)
 from open_garden_planner.services.task_generator import (  # noqa: E402
     build_plan_state,
     generate_for_date_window,
@@ -337,19 +334,15 @@ def names() -> dict:
 def main() -> None:
     shutil.rmtree(GOLDEN, ignore_errors=True)
     plans = collect_plans()
-    calendar, geometry, aggregates = {}, {}, {}
+    calendar, geometry = {}, {}
     for stem, path in plans.items():
         scene, manager = load(path)
         calendar[stem] = calendar_golden(scene, manager)
         geometry[stem] = geometry_golden(scene)
-        aggregates[stem] = [
-            [a.species_key, a.species_name, a.year, a.unit, a.total_quantity, a.entry_count]
-            for a in aggregate_by_species_year(manager.harvest_logs)]
         if stem == "edge-cases":
             dump(GOLDEN / "presence.json", {stem: presence_golden(scene)})
     dump(GOLDEN / "calendar.json", calendar)
     dump(GOLDEN / "geometry.json", geometry)
-    dump(GOLDEN / "aggregates.json", aggregates)
 
     first_logged = next(iter(json.loads(
         plans["raised-bed.de"].read_text(encoding="utf-8"))["harvest_logs"]))

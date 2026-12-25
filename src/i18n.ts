@@ -1,0 +1,285 @@
+/** Every text of the app. A key missing in one language is a compile error. */
+import type { ActivityKind, IsoDate, Lang } from './core/types';
+
+const de = {
+  appName: 'Gartenplan',
+  tagline: 'Pläne aus Open Garden Planner für unterwegs',
+  plan: 'Plan',
+  calendar: 'Kalender',
+  harvest: 'Ernte',
+  wholeGarden: 'Ganzer Garten',
+  noBed: 'Ohne Beet',
+  chooseArea: 'Bereich wählen',
+  yourPlans: 'Deine Pläne',
+  openDrive: 'Aus Google Drive öffnen',
+  openFile: 'Datei öffnen',
+  example: 'Beispielgarten ansehen',
+  driveMissing: 'Google Drive ist in dieser Version der App nicht eingerichtet.',
+  signIn: 'Bei Google anmelden',
+  signOut: 'Von Google abmelden',
+  drivePlans: 'In Google Drive',
+  pickOther: 'Andere Datei wählen',
+  removeFromDevice: 'Vom Gerät entfernen',
+  removeAsk: 'Diesen Plan vom Gerät entfernen? Die Datei in Google Drive bleibt erhalten.',
+  removeAskLocal: 'Diesen Plan vom Gerät entfernen? Nicht gesicherte Einträge gehen verloren.',
+  removeAskPending: 'Einträge, die noch nicht in Google Drive stehen, gehen dabei verloren.',
+  back: 'Zu deinen Plänen',
+  close: 'Schließen',
+  cancel: 'Abbrechen',
+  save: 'Speichern',
+  delete: 'Löschen',
+  edit: 'Bearbeiten',
+  prevYear: 'Vorheriges Jahr',
+  nextYear: 'Nächstes Jahr',
+  nothingIn: 'Im {month} steht nichts an.',
+  nextUp: 'Als Nächstes: {what}, {when}',
+  noFrost:
+    'In diesem Plan fehlen die Frostdaten. Lege am Computer den Gartenstandort fest, dann erscheinen hier die Termine.',
+  noCalendar: 'Ohne Termine: {names}',
+  showInPlan: 'Im Plan zeigen',
+  plants: '{n} Pflanzen',
+  onePlant: '1 Pflanze',
+  addHarvest: 'Ernte eintragen',
+  editHarvest: 'Ernte ändern',
+  wholeBed: 'Ganzes Beet',
+  inSeason: 'Erntezeit',
+  morePlants: '{n} weitere Pflanzen zeigen',
+  noPlantsHere: 'Hier stehen keine Pflanzen.',
+  quantity: 'Menge',
+  unit: 'Einheit',
+  date: 'Datum',
+  quality: 'Qualität',
+  notes: 'Notiz',
+  optional: 'Qualität und Notiz',
+  quantityInvalid: 'Bitte eine Menge größer als 0 eingeben.',
+  dateInvalid: 'Bitte ein Datum wählen.',
+  deleteAsk: 'Diesen Ernteeintrag löschen?',
+  entries: '{n} Einträge',
+  oneEntry: '1 Eintrag',
+  onlyThisBed: 'Nur dieses Beet',
+  removedPlant: 'Nicht mehr im Plan',
+  synced: 'Gespeichert',
+  syncing: 'Wird abgeglichen …',
+  pending: '{n} noch nicht gespeichert',
+  offline: 'Offline',
+  needSignIn: 'Anmelden zum Abgleichen',
+  readOnlyDrive: 'Nur Leserechte in Google Drive',
+  gone: 'Datei in Google Drive nicht gefunden',
+  busy: 'Datei wird gerade geändert, gleich noch einmal versuchen',
+  failed: 'Abgleich fehlgeschlagen',
+  unverified: 'Gespeichert, aber nicht gegengeprüft',
+  unsaved: 'Nicht gesichert',
+  localOnly: 'Nur auf diesem Gerät',
+  syncNow: 'Jetzt abgleichen',
+  export: 'Datei sichern',
+  changedBy: 'Zuletzt geändert von {name}',
+  needsAttention: 'Bitte ansehen',
+  conflictTitle: 'Zwei Änderungen am selben Eintrag',
+  conflictText: 'Jemand anderes hat diesen Eintrag inzwischen geändert.',
+  mine: 'Deine Änderung',
+  theirs: 'In der Datei',
+  deleted: 'gelöscht',
+  takeMine: 'Meine übernehmen',
+  keepTheirs: 'Andere behalten',
+  missingTitle: 'Einträge fehlen in der Datei',
+  missingText:
+    'Diese Einträge von diesem Gerät stehen nicht mehr im Plan. Das passiert, wenn der Plan am Computer offen war und dort danach gespeichert wurde.',
+  restore: 'Wieder eintragen',
+  letGo: 'So lassen',
+  newerFile:
+    'Dieser Plan stammt aus einer neueren Version von Open Garden Planner. Du kannst ihn ansehen, aber nichts eintragen.',
+  errNotPlan: 'Das ist keine Plandatei von Open Garden Planner.',
+  errStorage: 'Der Speicher des Browsers ist nicht verfügbar. Ist der private Modus an?',
+  errFull: 'Der Speicher auf diesem Gerät ist voll.',
+  errPicker: 'Die Dateiauswahl von Google konnte nicht geladen werden.',
+  errDenied: 'Die Anmeldung wurde abgebrochen.',
+  errSignIn: 'Die Anmeldung hat nicht geklappt. Bitte noch einmal versuchen.',
+  errOffline: 'Keine Verbindung.',
+  errGeneric: 'Das hat nicht geklappt.',
+  language: 'English',
+  yearTotal: '{year}: {total}',
+};
+
+type Texts = Record<keyof typeof de, string>;
+
+const en: Texts = {
+  appName: 'Garden Plan',
+  tagline: 'Open Garden Planner plans to go',
+  plan: 'Plan',
+  calendar: 'Calendar',
+  harvest: 'Harvest',
+  wholeGarden: 'Whole garden',
+  noBed: 'Outside beds',
+  chooseArea: 'Choose an area',
+  yourPlans: 'Your plans',
+  openDrive: 'Open from Google Drive',
+  openFile: 'Open file',
+  example: 'View example garden',
+  driveMissing: 'Google Drive is not set up in this build of the app.',
+  signIn: 'Sign in with Google',
+  signOut: 'Sign out of Google',
+  drivePlans: 'In Google Drive',
+  pickOther: 'Choose another file',
+  removeFromDevice: 'Remove from device',
+  removeAsk: 'Remove this plan from the device? The file in Google Drive stays.',
+  removeAskLocal: 'Remove this plan from the device? Entries you have not exported are lost.',
+  removeAskPending: 'Entries that are not in Google Drive yet are lost.',
+  back: 'Back to your plans',
+  close: 'Close',
+  cancel: 'Cancel',
+  save: 'Save',
+  delete: 'Delete',
+  edit: 'Edit',
+  prevYear: 'Previous year',
+  nextYear: 'Next year',
+  nothingIn: 'Nothing to do in {month}.',
+  nextUp: 'Next: {what}, {when}',
+  noFrost:
+    'This plan has no frost dates. Set the garden location on the computer and the dates appear here.',
+  noCalendar: 'Without dates: {names}',
+  showInPlan: 'Show in plan',
+  plants: '{n} plants',
+  onePlant: '1 plant',
+  addHarvest: 'Add harvest',
+  editHarvest: 'Edit harvest',
+  wholeBed: 'Whole bed',
+  inSeason: 'In season',
+  morePlants: 'Show {n} more plants',
+  noPlantsHere: 'No plants here.',
+  quantity: 'Amount',
+  unit: 'Unit',
+  date: 'Date',
+  quality: 'Quality',
+  notes: 'Note',
+  optional: 'Quality and note',
+  quantityInvalid: 'Enter an amount greater than 0.',
+  dateInvalid: 'Choose a date.',
+  deleteAsk: 'Delete this harvest entry?',
+  entries: '{n} entries',
+  oneEntry: '1 entry',
+  onlyThisBed: 'Only this bed',
+  removedPlant: 'No longer in the plan',
+  synced: 'Saved',
+  syncing: 'Syncing …',
+  pending: '{n} not saved yet',
+  offline: 'Offline',
+  needSignIn: 'Sign in to sync',
+  readOnlyDrive: 'Read-only in Google Drive',
+  gone: 'File not found in Google Drive',
+  busy: 'The file is being changed, try again in a moment',
+  failed: 'Sync failed',
+  unverified: 'Saved, but not double-checked',
+  unsaved: 'Not exported',
+  localOnly: 'Only on this device',
+  syncNow: 'Sync now',
+  export: 'Export file',
+  changedBy: 'Last changed by {name}',
+  needsAttention: 'Please check',
+  conflictTitle: 'Two changes to the same entry',
+  conflictText: 'Someone else has changed this entry in the meantime.',
+  mine: 'Your change',
+  theirs: 'In the file',
+  deleted: 'deleted',
+  takeMine: 'Use mine',
+  keepTheirs: 'Keep theirs',
+  missingTitle: 'Entries missing from the file',
+  missingText:
+    'These entries from this device are no longer in the plan. That happens when the plan was open on the computer and saved there afterwards.',
+  restore: 'Enter again',
+  letGo: 'Leave it',
+  newerFile:
+    'This plan comes from a newer version of Open Garden Planner. You can look at it but not add entries.',
+  errNotPlan: 'This is not an Open Garden Planner file.',
+  errStorage: 'The browser storage is not available. Is private mode on?',
+  errFull: 'The storage on this device is full.',
+  errPicker: 'Google’s file picker could not be loaded.',
+  errDenied: 'Sign-in was cancelled.',
+  errSignIn: 'Sign-in did not work. Please try again.',
+  errOffline: 'No connection.',
+  errGeneric: 'That did not work.',
+  language: 'Deutsch',
+  yearTotal: '{year}: {total}',
+};
+
+const texts = { de, en } satisfies Record<Lang, Texts>;
+
+export const activityNames: Record<Lang, Record<ActivityKind, string>> = {
+  de: {
+    indoor_sow: 'Vorziehen',
+    direct_sow: 'Direkt säen',
+    prick_out: 'Pikieren',
+    harden_off: 'Abhärten',
+    transplant: 'Auspflanzen',
+    harvest: 'Ernten',
+    succession_sow: 'Nachkultur säen',
+    succession_clear: 'Nachkultur abräumen',
+  },
+  en: {
+    indoor_sow: 'Start indoors',
+    direct_sow: 'Sow outdoors',
+    prick_out: 'Prick out',
+    harden_off: 'Harden off',
+    transplant: 'Plant out',
+    harvest: 'Harvest',
+    succession_sow: 'Sow next crop',
+    succession_clear: 'Clear next crop',
+  },
+};
+
+const LANG_KEY = 'ogp-mobile.lang';
+
+export function initialLang(): Lang {
+  let stored: string | null = null;
+  try {
+    stored = localStorage.getItem(LANG_KEY);
+  } catch {
+    // Storage may be blocked; the browser language decides then.
+  }
+  if (stored === 'de' || stored === 'en') return stored;
+  return navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en';
+}
+
+export function rememberLang(lang: Lang): void {
+  try {
+    localStorage.setItem(LANG_KEY, lang);
+  } catch {
+    // Not worth a message: the choice then lasts for this visit.
+  }
+}
+
+export type TextKey = keyof typeof de;
+export type T = (key: TextKey, values?: Record<string, string | number>) => string;
+
+export function translator(lang: Lang): T {
+  return (key, values) =>
+    texts[lang][key].replace(/\{(\w+)\}/g, (whole, name: string) =>
+      values && name in values ? String(values[name]) : whole,
+    );
+}
+
+const utc = (iso: IsoDate) => new Date(`${iso}T00:00:00Z`);
+
+export function monthName(month: number, lang: Lang, style: 'long' | 'short' | 'narrow' = 'long') {
+  return new Intl.DateTimeFormat(lang, { month: style, timeZone: 'UTC' }).format(
+    new Date(Date.UTC(2026, month - 1, 15)),
+  );
+}
+
+export function formatDate(iso: IsoDate, lang: Lang, withYear = false): string {
+  return new Intl.DateTimeFormat(lang, {
+    day: 'numeric',
+    month: 'short',
+    ...(withYear ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  }).format(utc(iso));
+}
+
+/** "4. – 18. März": the browser's own range format knows what may be left out. */
+export function formatRange(start: IsoDate, end: IsoDate, lang: Lang): string {
+  if (start === end) return formatDate(start, lang);
+  return new Intl.DateTimeFormat(lang, {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).formatRange(utc(start), utc(end));
+}

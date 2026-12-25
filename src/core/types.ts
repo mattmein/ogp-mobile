@@ -52,6 +52,7 @@ export interface Plant {
   commonName: string;
   scientificName: string;
   bedId: string | null;
+  edible: boolean;
   /** `null`: the record cannot be read as a species (the desktop skips it, too). */
   calendar: SpeciesCalendar | null;
   /** First day in the ground (inclusive) and removal day (exclusive). */
