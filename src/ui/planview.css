@@ -1,0 +1,263 @@
+/* Fallbacks without weight: the app's own :root palette always wins. */
+:where(:root) {
+  --plan-ground: #eef2e6;
+  --plan-lawn: #d9e6c9;
+  --plan-bed: #dccbb5;
+  --plan-bed-edge: #b79f82;
+  --plan-paved: #e3dfd6;
+  --plan-water: #c4dbe3;
+  --plan-house: #e6d3c8;
+  --plan-wood: #dbcdb8;
+  --plan-hedge: #b9cfae;
+  --plan-tree: #b7d0a8;
+  --plan-shrub: #c6d9b0;
+  --plan-perennial: #d3e2b8;
+  --plan-line: #a79f90;
+  --ink: #38423a;
+  --muted: #6b756a;
+  --act-indoor_sow: #c7b8e0;
+  --act-direct_sow: #ecc987;
+  --act-prick_out: #a9c3e8;
+  --act-harden_off: #9fd3cf;
+  --act-transplant: #86c79b;
+  --act-harvest: #f0a58c;
+  --act-succession_sow: #e8d97e;
+  --act-succession_clear: #cfb3a3;
+}
+
+.pv {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--plan-ground);
+  color: var(--ink);
+}
+.pv-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: grab;
+}
+.pv-canvas:active {
+  cursor: grabbing;
+}
+.pv-canvas:focus {
+  outline: none;
+}
+.pv-canvas:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--muted);
+}
+
+/* --- surfaces ---------------------------------------------------------------------- */
+.pv-canvas :is(circle, ellipse, polygon, polyline) {
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-width: 1;
+}
+.pv-lawn {
+  fill: var(--plan-lawn);
+}
+.pv-paved {
+  fill: var(--plan-paved);
+  stroke: var(--plan-line);
+  stroke-opacity: 0.5;
+}
+.pv-water {
+  fill: var(--plan-water);
+  stroke: var(--plan-line);
+  stroke-opacity: 0.5;
+}
+.pv-house {
+  fill: var(--plan-house);
+  stroke: var(--plan-line);
+}
+.pv-glass {
+  fill: var(--plan-water);
+  fill-opacity: 0.45;
+  stroke: var(--plan-line);
+}
+.pv-bed {
+  fill: var(--plan-bed);
+  stroke: var(--plan-bed-edge);
+}
+.pv-hedge {
+  fill: var(--plan-hedge);
+}
+.pv-wood {
+  fill: var(--plan-wood);
+  fill-opacity: 0.8;
+  stroke: var(--plan-line);
+  stroke-opacity: 0.7;
+}
+.pv-furniture {
+  fill: var(--plan-paved);
+  fill-opacity: 0.8;
+  stroke: var(--plan-line);
+  stroke-opacity: 0.7;
+}
+/* Lines: thin ones keep their width on screen, wide ones are a surface. */
+.pv-canvas .pv-thin {
+  fill: none;
+  stroke: var(--plan-line);
+  stroke-width: 1.25;
+}
+.pv-canvas .pv-hedge.pv-thin {
+  stroke: var(--plan-hedge);
+  stroke-width: 3;
+}
+.pv-canvas .pv-wide polyline {
+  vector-effect: none;
+  fill: none;
+  stroke: var(--plan-paved);
+  stroke-opacity: 1;
+}
+.pv-canvas .pv-wide .pv-rim {
+  stroke: var(--plan-line);
+  stroke-opacity: 0.6;
+}
+.pv-veil {
+  fill: var(--plan-ground);
+  fill-opacity: 0.72;
+}
+
+/* --- plants ------------------------------------------------------------------------ */
+.pv-plant {
+  stroke: color-mix(in srgb, var(--green) 72%, var(--ink));
+  stroke-opacity: 0.7;
+  fill: var(--green);
+  fill-opacity: 0.9;
+}
+.pv-plant-tree {
+  --green: var(--plan-tree);
+  fill-opacity: 0.6;
+}
+.pv-plant-shrub {
+  --green: var(--plan-shrub);
+  fill-opacity: 0.75;
+}
+.pv-plant-perennial {
+  --green: var(--plan-perennial);
+}
+.has-active .pv-plant {
+  fill-opacity: 0.35;
+  stroke-opacity: 0.25;
+}
+.pv-plant.is-tiny {
+  stroke: var(--green);
+}
+.pv-canvas .pv-plant.is-absent {
+  fill: none;
+  stroke: var(--muted);
+  stroke-opacity: 0.45;
+  stroke-dasharray: 2 3;
+}
+.pv-canvas .pv-plant.is-active,
+.pv-canvas .pv-second {
+  fill: var(--act);
+  fill-opacity: 0.92;
+  stroke: color-mix(in srgb, var(--act) 60%, var(--ink));
+  stroke-opacity: 1;
+  stroke-width: 1.75;
+}
+.pv-canvas .pv-plant-tree.is-active {
+  fill-opacity: 0.75;
+}
+/* On a dot a dark ring would be all one sees: there the colour itself is the ring. */
+.pv-canvas .is-tiny.is-active,
+.pv-canvas .pv-second.is-tiny {
+  stroke: var(--act);
+}
+
+.pv-selected :is(circle, ellipse, polygon, polyline) {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  pointer-events: none;
+}
+.pv-canvas .pv-selected .pv-glow {
+  stroke: #fff;
+  stroke-opacity: 0.85;
+  stroke-width: 6;
+}
+
+/* --- names ------------------------------------------------------------------------- */
+.pv-label {
+  text-anchor: middle;
+  fill: var(--ink);
+  stroke: var(--plan-ground);
+  stroke-opacity: 0.85;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  pointer-events: none;
+}
+.pv-label-bed {
+  font-weight: 600;
+}
+.pv-label-faded {
+  fill: var(--muted);
+}
+.pv-label-note {
+  text-anchor: start;
+  fill: var(--muted);
+  stroke-opacity: 0.6;
+}
+
+/* --- controls ---------------------------------------------------------------------- */
+.pv-buttons {
+  position: absolute;
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  bottom: 12px;
+  display: grid;
+  gap: 8px;
+}
+.pv-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--plan-line) 45%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, #fff 88%, transparent);
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pv-button:active {
+  background: var(--plan-lawn);
+}
+.pv-button svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pv-scale {
+  position: absolute;
+  left: calc(14px + env(safe-area-inset-left, 0px));
+  bottom: 14px;
+  padding: 2px 6px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--plan-ground) 75%, transparent);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+  pointer-events: none;
+}
+.pv-scale i {
+  display: block;
+  height: 5px;
+  border: 1.25px solid currentColor;
+  border-top: 0;
+}
