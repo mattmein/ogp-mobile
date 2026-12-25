@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
+import { preview } from 'vite';
 
 const PLAN = 'tests/fixtures/plans/raised-bed.de.ogp';
 const isWide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 840;
@@ -141,10 +143,18 @@ test('speaks English', async ({ page }) => {
 });
 
 test.describe('offline', () => {
-  test('starts and opens the example without a network', async ({ page, context }) => {
-    await page.goto('./');
+  /** A server of its own that really goes away: WebKit fails to reload with `setOffline`. */
+  test('starts and opens the example without a network', async ({ page }) => {
+    const server = await preview({
+      build: { outDir: 'dist-e2e' },
+      preview: { port: 0, host: 'localhost' },
+      logLevel: 'warn',
+    });
+    const { port } = server.httpServer.address() as AddressInfo;
+    await page.goto(`http://localhost:${port}/`);
     await page.evaluate(() => navigator.serviceWorker.ready);
-    await context.setOffline(true);
+    await server.close();
+    await expect(fetch(`http://localhost:${port}/`)).rejects.toThrow();
     await page.reload();
     await page.getByRole('button', { name: 'Beispielgarten ansehen' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Beispielgarten');
