@@ -83,7 +83,7 @@ const de = {
   keepTheirs: 'Andere behalten',
   missingTitle: 'Einträge fehlen in der Datei',
   missingText:
-    'Diese Einträge von diesem Gerät stehen nicht mehr im Plan. Das passiert, wenn der Plan am Computer offen war und dort danach gespeichert wurde.',
+    'Diese Einträge von diesem Gerät stehen nicht mehr im Plan. Entweder hat sie jemand gelöscht, oder der Plan war am Computer offen und wurde dort danach gespeichert.',
   restore: 'Wieder eintragen',
   letGo: 'So lassen',
   newerFile:
@@ -184,7 +184,7 @@ const en: Texts = {
   keepTheirs: 'Keep theirs',
   missingTitle: 'Entries missing from the file',
   missingText:
-    'These entries from this device are no longer in the plan. That happens when the plan was open on the computer and saved there afterwards.',
+    'These entries from this device are no longer in the plan. Either somebody deleted them, or the plan was open on the computer and saved there afterwards.',
   restore: 'Enter again',
   letGo: 'Leave it',
   newerFile:

@@ -29,9 +29,17 @@ app has no server. Facts that limit the design:
 **Consequences.**
 
 - About once an hour a tap on "sign in" is needed. Entries wait on the device until then.
-- Between our upload and its check there is a moment in which another device sees a state without the
-  overwritten change. It is repaired by the check, or by the next sync if the app is closed before it.
 - The safeguard needs Drive's revision list. Without it the app says "saved, but not double-checked".
+- New harvest entries do not get lost silently: they are in the file, in the queue, or reported as missing.
+- What stays open, because the last upload always wins:
+  - Between an upload and its check others see a file without the overwritten change. If the app is closed
+    in that moment and never opened again, the change is only left in Drive's revisions.
+  - When several devices save within seconds, a *corrected* entry can fall back to its earlier value, and a
+    deletion can be undone. The same happens to a correction that an open desktop saves over. Nobody is
+    told, because the ledger compares ids.
+  - An upload whose connection broke may be applied by Google later and replace newer work.
+- All of this is tested against a stand-in for Drive (`tests/support/fakeDrive.ts`), not against Google.
+  Whether the real revision list is complete and prompt decides how good the repair is.
 - The desktop side of the problem can only be solved in the desktop app (watch the file, or compare
   before saving).
 

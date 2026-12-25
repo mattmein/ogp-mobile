@@ -127,6 +127,8 @@ export function App() {
   const addDrivePlan = async (id: string) => {
     const key = `drive:${id}`;
     if (!(await db.get(key))) {
+      // In this order the text is never older than its metadata. If it is newer, because
+      // somebody saved in between, the sync that follows sees the difference.
       const base = await drive.getMeta(id);
       const baseText = await drive.download(id);
       return addPlan({ key, name: base.name, source: 'drive', baseText, base });

@@ -62,6 +62,23 @@ test('picks a plan in Google’s dialog', async ({ context }) => {
   await expect(page).not.toHaveURL(/access_token/);
 });
 
+test('opens the newest content when somebody saves in that moment', async ({ context }) => {
+  await playGoogle(context, { drive, user: 'anna', picks: file });
+  const page = await context.newPage();
+  await page.goto('./');
+  const newer = cloud();
+  newer.objects.find((o: { object_type: string }) => o.object_type === 'RAISED_BED').name = 'Neues Beet';
+  drive.onRequest = (request) => {
+    if (request.kind !== 'download') return;
+    drive.onRequest = () => {};
+    drive.write(file.id, JSON.stringify(newer), 'berta');
+  };
+  await page.getByRole('button', { name: 'Aus Google Drive öffnen' }).click();
+  await expect(status(page)).toHaveText('Gespeichert');
+  await page.getByRole('button', { name: 'Ganzer Garten' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Neues Beet');
+});
+
 test('two devices and the desktop change one plan', async ({ context, browser }) => {
   const anna = await openShared(context, 'anna');
   const other = await browser.newContext({ locale: 'de-DE', timezoneId: 'Europe/Berlin' });
