@@ -1,0 +1,207 @@
+/** Turns the text of an `.ogp` file into the model the app shows. Read only. */
+import type {
+  Bed,
+  IsoDate,
+  Plant,
+  PlanModel,
+  RawObject,
+  SpeciesCalendar,
+  SuccessionEntry,
+} from './types';
+
+/** The newest format this app may WRITE (desktop: MAX_SUPPORTED_FILE_VERSION). */
+export const MAX_VERSION: readonly [number, number] = [1, 5];
+
+const PLANT_TYPES = new Set(['TREE', 'SHRUB', 'PERENNIAL']);
+/** Desktop: PLANT_PARENT_TYPES. */
+const BED_TYPES = new Set([
+  'GARDEN_BED',
+  'RAISED_BED',
+  'CONTAINER',
+  'CONTAINER_ROUND',
+  'WALL_PLANTER',
+  'TRELLIS',
+  'POND_POOL',
+]);
+
+export class PlanFormatError extends Error {}
+
+type Dict = Record<string, unknown>;
+
+export function isDict(value: unknown): value is Dict {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+const dict = (value: unknown): Dict => (isDict(value) ? value : {});
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+const num = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+export function isNewerVersion(version: string): boolean {
+  const match = /^(\d+)\.(\d+)/.exec(version);
+  if (!match) return false; // like the desktop: unreadable means old
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  return major > MAX_VERSION[0] || (major === MAX_VERSION[0] && minor > MAX_VERSION[1]);
+}
+
+/** Desktop: models/plant_data.species_key. */
+export function speciesKey(species: Dict): string {
+  for (const key of ['source_id', 'scientific_name', 'common_name']) {
+    const value = text(species[key]).trim();
+    if (value) return value.toLowerCase();
+  }
+  return '_unknown';
+}
+
+/** Desktop: core/plan_timeline.instance_date — a strict ISO day or nothing. */
+export function strictIsoDate(value: unknown): IsoDate | null {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value
+    ? null
+    : value;
+}
+
+function readCalendar(species: Dict): SpeciesCalendar | null {
+  // The desktop drops a record without both names or with an unknown anchor.
+  if (typeof species.scientific_name !== 'string' || typeof species.common_name !== 'string') {
+    return null;
+  }
+  const anchor = 'anchor' in species ? species.anchor : 'last_frost';
+  if (anchor !== 'last_frost' && anchor !== 'first_frost') return null;
+  return {
+    anchor,
+    indoor_sow_start: num(species.indoor_sow_start),
+    indoor_sow_end: num(species.indoor_sow_end),
+    direct_sow_start: num(species.direct_sow_start),
+    direct_sow_end: num(species.direct_sow_end),
+    transplant_start: num(species.transplant_start),
+    transplant_end: num(species.transplant_end),
+    harvest_start: num(species.harvest_start),
+    harvest_end: num(species.harvest_end),
+    prick_out_after_days: num(species.prick_out_after_days),
+    harden_off_days: num(species.harden_off_days),
+  };
+}
+
+function flatten(objects: RawObject[], out: RawObject[] = []): RawObject[] {
+  for (const object of objects) {
+    out.push(object);
+    if (Array.isArray(object.children)) flatten(object.children.filter(isDict), out);
+  }
+  return out;
+}
+
+export function parsePlan(source: string): PlanModel {
+  let data: unknown;
+  try {
+    data = JSON.parse(source.replace(/^\uFEFF/, ''));
+  } catch {
+    throw new PlanFormatError('not-json');
+  }
+  if (!isDict(data) || !Array.isArray(data.objects)) throw new PlanFormatError('not-a-plan');
+
+  const objects = data.objects.filter(isDict) as RawObject[];
+  const flat = flatten(objects);
+
+  // Either side of the bed/plant link is enough (desktop: _relink_parent_child_relationships).
+  const parentOf = new Map<string, string>();
+  for (const object of flat) {
+    if (typeof object.parent_bed_id === 'string' && object.item_id) {
+      parentOf.set(object.item_id, object.parent_bed_id);
+    }
+  }
+  for (const object of flat) {
+    if (!object.item_id || !Array.isArray(object.child_item_ids)) continue;
+    for (const child of object.child_item_ids) {
+      if (typeof child === 'string') parentOf.set(child, object.item_id);
+    }
+  }
+
+  const beds: Bed[] = [];
+  const bedById = new Map<string, Bed>();
+  const plants: Plant[] = [];
+  const plantById = new Map<string, Plant>();
+  for (const object of flat) {
+    const id = object.item_id;
+    const objectType = text(object.object_type);
+    if (!id || bedById.has(id) || !BED_TYPES.has(objectType)) continue;
+    const bed: Bed = { id, objectType, name: text(object.name), plantIds: [] };
+    beds.push(bed);
+    bedById.set(id, bed);
+  }
+  for (const object of flat) {
+    const id = object.item_id;
+    const objectType = text(object.object_type);
+    const metadata = dict(object.metadata);
+    const species = isDict(metadata.plant_species) ? metadata.plant_species : null;
+    if (!id || plantById.has(id) || !(PLANT_TYPES.has(objectType) || species)) continue;
+    const instance = dict(metadata.plant_instance);
+    const parent = parentOf.get(id);
+    const bed = parent ? bedById.get(parent) : undefined;
+    const plant: Plant = {
+      id,
+      objectType,
+      name: text(object.name),
+      speciesKey: species ? speciesKey(species) : '_unknown',
+      commonName: text(species?.common_name) || text(object.plant_species),
+      scientificName: text(species?.scientific_name),
+      bedId: bed?.id ?? null,
+      calendar: species ? readCalendar(species) : null,
+      planted: strictIsoDate(instance.planting_date),
+      removed: strictIsoDate(instance.removal_date),
+    };
+    plants.push(plant);
+    plantById.set(id, plant);
+    bed?.plantIds.push(id);
+  }
+
+  const succession: SuccessionEntry[] = [];
+  for (const [bedId, raw] of Object.entries(dict(data.succession_plans))) {
+    const entries = dict(raw).entries;
+    if (!Array.isArray(entries)) continue;
+    for (const entry of entries.filter(isDict)) {
+      succession.push({
+        id: text(entry.id),
+        bedId,
+        speciesKey: text(entry.species_key),
+        commonName: text(entry.common_name),
+        start: text(entry.start_date),
+        end: text(entry.end_date),
+      });
+    }
+  }
+
+  const canvas = dict(data.canvas);
+  const location = dict(data.location);
+  const frost = dict(location.frost_dates);
+  const version = typeof data.version === 'string' ? data.version : '1.0';
+  return {
+    version,
+    readOnly: isNewerVersion(version),
+    canvas: { width: num(canvas.width) ?? 5000, height: num(canvas.height) ?? 3000 },
+    location: text(location.name),
+    lastFrost: text(frost.last_spring_frost) || null,
+    firstFrost: text(frost.first_fall_frost) || null,
+    northAngleDeg: num(data.north_angle_deg) ?? 0,
+    objects,
+    hiddenLayers: new Set(
+      (Array.isArray(data.layers) ? data.layers : [])
+        .filter(isDict)
+        .filter((layer) => layer.visible === false)
+        .map((layer) => text(layer.id)),
+    ),
+    plants,
+    beds,
+    plantById,
+    bedById,
+    succession,
+    propagationOverrides: dict(data.propagation_overrides) as PlanModel['propagationOverrides'],
+    harvestLogs: dict(data.harvest_logs),
+  };
+}
+
+/** Desktop: core/plan_timeline.plant_present. */
+export function plantPresent(plant: Plant, day: IsoDate): boolean {
+  return (!plant.planted || day >= plant.planted) && (!plant.removed || day < plant.removed);
+}

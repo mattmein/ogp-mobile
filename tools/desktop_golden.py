@@ -1,0 +1,377 @@
+"""Write the test references from the REAL desktop code.
+
+The mobile app re-implements three pieces of Open Garden Planner in TypeScript: the
+calendar windows, the object geometry and the harvest entry. This script runs the
+desktop's own Python for the same plans and stores what it produces, so the tests
+compare against the original and not against a second opinion.
+
+    QT_QPA_PLATFORM=offscreen PYTHONPATH=<desktop>/src \
+        python tools/desktop_golden.py <desktop checkout>
+
+It writes ``tests/fixtures/plans`` (copies of the bundled example plans plus one
+edge-case plan), ``tests/fixtures/golden`` and ``src/data/names.json``.
+"""
+
+from __future__ import annotations
+
+import copy
+import datetime
+import json
+import os
+import shutil
+import sys
+import xml.etree.ElementTree as ET
+from dataclasses import replace
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+DESKTOP = Path(sys.argv[1]).resolve()
+
+# The desktop's own helper: settings and data folders move to a temporary place.
+sys.path.insert(0, str(DESKTOP / "scripts"))
+from script_isolation import isolate  # noqa: E402
+
+isolate()
+
+ROOT = Path(__file__).resolve().parent.parent
+PLANS = ROOT / "tests" / "fixtures" / "plans"
+GOLDEN = ROOT / "tests" / "fixtures" / "golden"
+RES = DESKTOP / "src" / "open_garden_planner" / "resources"
+
+from PyQt6.QtCore import QTranslator  # noqa: E402
+from PyQt6.QtWidgets import QApplication, QGraphicsScene  # noqa: E402
+
+APP = QApplication([])
+
+from open_garden_planner.core.commands import (  # noqa: E402
+    AddHarvestRecordCommand,
+    DeleteHarvestRecordCommand,
+    EditHarvestRecordCommand,
+)
+from open_garden_planner.core.i18n import set_current_language  # noqa: E402
+from open_garden_planner.core.object_types import OBJECT_STYLES, ObjectType  # noqa: E402
+from open_garden_planner.core.plan_timeline import plant_present  # noqa: E402
+from open_garden_planner.core.project import ProjectManager  # noqa: E402
+from open_garden_planner.models.harvest_log import HarvestRecord  # noqa: E402
+from open_garden_planner.models.plant_data import species_key  # noqa: E402
+from open_garden_planner.services.harvest_aggregation import (  # noqa: E402
+    aggregate_by_species_year,
+)
+from open_garden_planner.services.task_generator import (  # noqa: E402
+    build_plan_state,
+    generate_for_date_window,
+)
+from open_garden_planner.ui.canvas.canvas_scene import CanvasScene  # noqa: E402
+
+YEARS = (2026, 2027, 2028)
+SOURCES = ("calendar", "propagation", "succession")
+
+
+def uid(n: int) -> str:
+    return f"00000000-0000-4000-8000-{n:012d}"
+
+
+def dump(path: Path, value: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8"
+    )
+
+
+def edge_case_plan() -> dict:
+    """Everything the bundled examples do not contain but a real plan can."""
+    species = {s["common_name"]: s for s in json.loads(
+        (RES / "data" / "plant_species.json").read_text(encoding="utf-8"))["plants"]}
+
+    def plant(n: int, name: str, x: float, y: float, bed: int | None = None,
+              instance: dict | None = None, **extra: object) -> dict:
+        record = {k: v for k, v in species[name].items() if k not in ("regions", "aliases")}
+        record.update(extra)
+        out = {
+            "type": "circle", "item_id": uid(n), "center_x": x, "center_y": y, "radius": 20.0,
+            "object_type": "PERENNIAL",
+            "metadata": {"plant_species": record, "plant_instance": instance or {}},
+            "fill_color": "#ff9acd32", "stroke_color": "#ff000000", "stroke_width": 1.0,
+            "plant_species": name, "stack_order": n * 1024,
+        }
+        if bed is not None:
+            out["parent_bed_id"] = uid(bed)
+        return out
+
+    style = {"fill_color": "#ff8b5a2b", "stroke_color": "#ff000000", "stroke_width": 2.0}
+    return {
+        "version": "1.4",
+        "metadata": {"modified": "2026-10-26T00:00:00+00:00"},
+        "canvas": {"width": 2000.0, "height": 1500.0},
+        "layers": [
+            {"id": uid(901), "name": "Sichtbar", "visible": True, "locked": False,
+             "opacity": 1.0, "z_order": 1, "permaculture_layer": None},
+            {"id": uid(902), "name": "Versteckt", "visible": False, "locked": False,
+             "opacity": 1.0, "z_order": 0, "permaculture_layer": None},
+        ],
+        "objects": [
+            {"type": "polygon", "item_id": uid(1), "points": [
+                {"x": 100.0, "y": 100.0}, {"x": 400.0, "y": 120.0}, {"x": 360.0, "y": 300.0}],
+             "object_type": "GARDEN_BED", "name": "Gedrehtes Dreieck", "rotation_angle": 25.0,
+             "layer_id": uid(901), **style},
+            {"type": "ellipse", "item_id": uid(2), "center_x": 700.0, "center_y": 300.0,
+             "semi_x": 120.0, "semi_y": 60.0, "object_type": "POND_POOL", "name": "Teich",
+             "rotation_angle": -40.0, "layer_id": uid(901), **style},
+            {"type": "polyline", "item_id": uid(3), "points": [
+                {"x": 900.0, "y": 100.0}, {"x": 1100.0, "y": 100.0}, {"x": 1100.0, "y": 260.0}],
+             "object_type": "PATH", "name": "Weg", "rotation_angle": 15.0,
+             "stroke_color": "#ff000000", "stroke_width": 60.0},
+            {"type": "arc", "item_id": uid(4), "center_x": 1300.0, "center_y": 300.0,
+             "radius": 100.0, "start_deg": 20.0, "span_deg": 200.0,
+             "stroke_color": "#ff000000", "stroke_width": 4.0},
+            {"type": "bezier", "item_id": uid(5),
+             "anchors": [{"x": 1500.0, "y": 200.0}, {"x": 1700.0, "y": 300.0}],
+             "handles_in": [{"x": 1500.0, "y": 200.0}, {"x": 1650.0, "y": 380.0}],
+             "handles_out": [{"x": 1550.0, "y": 120.0}, {"x": 1700.0, "y": 300.0}],
+             "stroke_color": "#ff000000", "stroke_width": 4.0},
+            {"type": "rectangle", "item_id": uid(6), "x": 200.0, "y": 600.0, "width": 300.0,
+             "height": 120.0, "object_type": "RAISED_BED", "name": "Verstecktes Beet",
+             "rotation_angle": 30.0, "layer_id": uid(902), **style},
+            {"type": "group", "item_id": uid(7), "name": "Beetgruppe", "x": 40.0, "y": -25.0,
+             "rotation": 35.0, "transform_origin": {"x": 1000.0, "y": 800.0},
+             "layer_id": uid(901), "children": [
+                 {"type": "rectangle", "item_id": uid(8), "x": 900.0, "y": 700.0, "width": 240.0,
+                  "height": 120.0, "object_type": "RAISED_BED", "name": "Gruppenbeet",
+                  "rotation_angle": 10.0, "child_item_ids": [uid(20), uid(21)], **style},
+                 plant(20, "Tomato", 960.0, 740.0, 8),
+                 plant(21, "Garlic", 1060.0, 760.0, 8),
+                 {"type": "group", "item_id": uid(9), "x": 12.0, "y": 8.0, "children": [
+                     {"type": "circle", "item_id": uid(10), "center_x": 1200.0,
+                      "center_y": 820.0, "radius": 45.0, "object_type": "CONTAINER_ROUND",
+                      "name": "Topf in Gruppe", **style}]},
+             ]},
+            {"type": "text", "item_id": uid(11), "x": 100.0, "y": 1400.0,
+             "content": "Ümläut & Zeile 1\nZeile 2 🍅", "font_family": "Arial",
+             "font_size": 1.0, "bold": False, "italic": False, "text_color": "#ff333333"},
+            # Entire species removed: its windows end the day before.
+            plant(22, "Lettuce", 200.0, 200.0, 1,
+                  {"planting_date": "2027-03-20", "removal_date": "2027-05-10"}),
+            # One of two instances removed: the species keeps its windows.
+            plant(23, "Carrot", 240.0, 200.0, 1, {"removal_date": "2027-05-10"}),
+            plant(24, "Carrot", 280.0, 200.0, 1),
+            # A record measured from the FIRST frost (#1249); an own source id as the key.
+            plant(25, "Spinach", 320.0, 200.0, 1, {}, anchor="first_frost"),
+            plant(26, "Basil", 330.0, 230.0, 1, {}, source_id="Eigene:42"),
+            # Two instances of one species with different windows: the topmost one wins.
+            plant(27, "Dill", 1500.0, 900.0),
+            plant(28, "Dill", 1540.0, 900.0, None, {}, harvest_start=30, harvest_end=33),
+        ],
+        "location": {"name": "Schalttag", "latitude": 52.0, "longitude": 13.0,
+                     "frost_dates": {"last_spring_frost": "02-29", "first_fall_frost": "11-05"}},
+        "propagation_overrides": {
+            "solanum lycopersicum": {
+                "prick_out": {"start": "2027-01-28", "end": "2027-01-30"},
+                "harden_off": {"start": "2027-03-20", "end": "2027-03-01"},
+            }
+        },
+        "succession_plans": {uid(1): {"bed_id": uid(1), "year": 2027, "entries": [
+            {"id": uid(31), "species_key": "spinacia oleracea", "common_name": "Spinat",
+             "start_date": "2027-03-10", "end_date": "2027-05-10"},
+            {"id": uid(32), "species_key": "lactuca sativa", "common_name": "Salat",
+             "start_date": "2027-08-25", "end_date": ""}]}},
+        "harvest_logs": {uid(24): {"target_id": uid(24), "records": [
+            {"id": uid(41), "date": "2026-07-01", "quantity": 1.25, "unit": "kg",
+             "journal_note_id": uid(51)},
+            {"id": uid(42), "date": "2026-08-01", "quantity": 3, "unit": "bunch"}],
+            "species_key": "daucus carota", "species_name": "Karotte"}},
+        "garden_journal_notes": {uid(51): {
+            "id": uid(51), "date": "2026-07-01", "text": "1,25 kg Karotte geerntet",
+            "scene_x": 0.0, "scene_y": 0.0, "tags": ["harvest"]}},
+    }
+
+
+def collect_plans() -> dict[str, Path]:
+    shutil.rmtree(PLANS, ignore_errors=True)
+    PLANS.mkdir(parents=True)
+    examples = RES / "examples"
+    out: dict[str, Path] = {}
+    for source in sorted(examples.glob("*.ogp")):
+        out[source.stem] = Path(shutil.copyfile(source, PLANS / source.name))
+    for stem in ("allotment", "family-garden", "raised-bed"):
+        out[f"{stem}.de"] = Path(
+            shutil.copyfile(examples / "de" / f"{stem}.ogp", PLANS / f"{stem}.de.ogp"))
+    edge = PLANS / "edge-cases.ogp"
+    edge.write_bytes(json.dumps(edge_case_plan(), indent=2).encode("utf-8"))
+    out["edge-cases"] = edge
+    return out
+
+
+def load(path: Path) -> tuple[CanvasScene, ProjectManager]:
+    scene, manager = CanvasScene(), ProjectManager()
+    manager.load(scene, path)
+    assert manager.last_load_skipped_items_count == 0, path
+    return scene, manager
+
+
+def calendar_golden(scene: CanvasScene, manager: ProjectManager) -> dict:
+    out: dict[str, list] = {}
+    for year in YEARS:
+        state = build_plan_state(
+            scene, manager, today=datetime.date(year, 6, 1), actionable_only=False,
+            include_propagation=True)
+        rows = [
+            [t.source, t.task_type, t.species_key, t.start_date.isoformat(),
+             t.end_date.isoformat(), t.bed_id, t.task_id]
+            for t in generate_for_date_window(
+                replace(state, manual_tasks=()), datetime.date(year, 1, 1),
+                datetime.date(year, 12, 31))
+            if t.source in SOURCES
+        ]
+        out[str(year)] = sorted(rows, key=lambda r: json.dumps(r))
+    return out
+
+
+def geometry_golden(scene: QGraphicsScene) -> dict:
+    """item_id → its outline in SCENE centimetres (Y up), as Qt paints it."""
+    from open_garden_planner.ui.canvas.items import (
+        CircleItem,
+        EllipseItem,
+        PolygonItem,
+        PolylineItem,
+        RectangleItem,
+    )
+
+    def xy(item: object, points: list) -> list:
+        mapped = [item.mapToScene(p) for p in points]  # type: ignore[attr-defined]
+        return [[round(p.x(), 4), round(p.y(), 4)] for p in mapped]
+
+    out: dict[str, dict] = {}
+    for item in scene.items():
+        if isinstance(item, EllipseItem):
+            r = item.rect()
+            c = r.center()
+            out[str(item.item_id)] = {"kind": "ellipse", "points": xy(item, [
+                c, type(c)(r.right(), c.y()), type(c)(c.x(), r.bottom())])}
+        elif isinstance(item, CircleItem):
+            out[str(item.item_id)] = {
+                "kind": "circle", "points": xy(item, [item.center]), "radius": item.radius}
+        elif isinstance(item, RectangleItem):
+            r = item.rect()
+            out[str(item.item_id)] = {"kind": "polygon", "points": xy(item, [
+                r.topLeft(), r.topRight(), r.bottomRight(), r.bottomLeft()])}
+        elif isinstance(item, PolylineItem):
+            out[str(item.item_id)] = {"kind": "polyline", "points": xy(item, list(item.points))}
+        elif isinstance(item, PolygonItem):
+            poly = item.polygon()
+            out[str(item.item_id)] = {
+                "kind": "polygon", "points": xy(item, [poly.at(i) for i in range(poly.count())])}
+    return dict(sorted(out.items()))
+
+
+def presence_golden(scene: CanvasScene) -> dict:
+    """First of month → plants the desktop's plan date hides."""
+    plants = [i for i in scene.items() if (getattr(i, "metadata", None) or {}).get("plant_species")]
+    return {
+        f"2027-{month:02d}-01": sorted(
+            str(i.item_id) for i in plants
+            if not plant_present(i.metadata, datetime.date(2027, month, 1)))
+        for month in range(1, 13)
+    }
+
+
+def species_of(scene: CanvasScene, target_id: str) -> tuple[str, str]:
+    """``ui/operations/records.harvest_species_for_target`` without a main window."""
+    for item in scene.items():
+        if str(getattr(item, "item_id", "")) == target_id:
+            species = (item.metadata or {}).get("plant_species", {}) or {}
+            name = species.get("common_name") or species.get("scientific_name") or item.name
+            return (species_key(species) if species else ""), name
+    raise KeyError(target_id)
+
+
+def harvest_golden(path: Path, lang: str, target_id: str) -> dict:
+    """Add, edit and delete one entry with the desktop's commands."""
+    scene, manager = load(path)
+    key, name = species_of(scene, target_id)
+    record = HarvestRecord(
+        id=uid(700), date="2026-12-20", quantity=2.5, unit="kg", quality="süß & reif",
+        notes="Zeile 1\nZeile 2")
+    add = AddHarvestRecordCommand(manager, target_id, record, species_key=key, species_name=name)
+    note_id = record.journal_note_id
+    add.execute()
+
+    def snapshot() -> dict:
+        return copy.deepcopy({
+            "harvest_logs": manager.harvest_logs,
+            "garden_journal_notes": manager.garden_journal_notes})
+
+    out = {"lang": lang, "target": target_id, "species_key": key, "species_name": name,
+           "record": record.to_dict(), "note_id": note_id, "after_add": snapshot()}
+    edited = HarvestRecord(
+        id=uid(700), date="2026-12-21", quantity=1234.0, unit="bunch",
+        journal_note_id=note_id)
+    EditHarvestRecordCommand(manager, target_id, edited).execute()
+    out["after_edit"] = snapshot()
+    DeleteHarvestRecordCommand(manager, target_id, uid(700)).execute()
+    out["after_delete"] = snapshot()
+    return out
+
+
+def names() -> dict:
+    """German plant and object-type names, taken from the desktop's own catalogue."""
+    german: dict[tuple[str, str], str] = {}
+    tree = ET.parse(RES / "translations" / "open_garden_planner_de.ts").getroot()
+    for context in tree.iter("context"):
+        for message in context.iter("message"):
+            german[(context.findtext("name") or "", (message.findtext("source") or "").lower())] = (
+                message.findtext("translation") or "")
+    plants = json.loads((RES / "data" / "plant_species.json").read_text(encoding="utf-8"))["plants"]
+    return {
+        "plants": {
+            p["scientific_name"].lower(): [
+                p["common_name"], german[("GalleryData", p["common_name"].lower())]]
+            for p in plants},
+        "types": {
+            t.name: [OBJECT_STYLES[t].display_name,
+                     german.get(("ObjectType", OBJECT_STYLES[t].display_name.lower()))
+                     or OBJECT_STYLES[t].display_name]
+            for t in ObjectType if t in OBJECT_STYLES},
+    }
+
+
+def main() -> None:
+    shutil.rmtree(GOLDEN, ignore_errors=True)
+    plans = collect_plans()
+    calendar, geometry, aggregates = {}, {}, {}
+    for stem, path in plans.items():
+        scene, manager = load(path)
+        calendar[stem] = calendar_golden(scene, manager)
+        geometry[stem] = geometry_golden(scene)
+        aggregates[stem] = [
+            [a.species_key, a.species_name, a.year, a.unit, a.total_quantity, a.entry_count]
+            for a in aggregate_by_species_year(manager.harvest_logs)]
+        if stem == "edge-cases":
+            dump(GOLDEN / "presence.json", {stem: presence_golden(scene)})
+    dump(GOLDEN / "calendar.json", calendar)
+    dump(GOLDEN / "geometry.json", geometry)
+    dump(GOLDEN / "aggregates.json", aggregates)
+
+    first_logged = next(iter(json.loads(
+        plans["raised-bed.de"].read_text(encoding="utf-8"))["harvest_logs"]))
+    cases = [("edge-cases", "en", uid(27)), ("family-garden", "en", None)]
+    german_cases = [("raised-bed.de", "de", first_logged), ("edge-cases", "de", uid(8))]
+    harvest = []
+
+    def tree_of(path: Path) -> str:
+        plan = json.loads(path.read_text(encoding="utf-8"))
+        return next(o["item_id"] for o in plan["objects"] if o.get("object_type") == "TREE")
+
+    set_current_language("en")
+    for stem, lang, target in cases:
+        harvest.append({"plan": stem, **harvest_golden(plans[stem], lang, target or tree_of(plans[stem]))})
+    translator = QTranslator()
+    assert translator.load(str(RES / "translations" / "open_garden_planner_de.qm"))
+    APP.installTranslator(translator)
+    set_current_language("de")
+    for stem, lang, target in german_cases:
+        harvest.append({"plan": stem, **harvest_golden(plans[stem], lang, target)})
+    dump(GOLDEN / "harvest.json", harvest)
+    dump(ROOT / "src" / "data" / "names.json", names())
+
+
+main()
