@@ -165,8 +165,13 @@ export function App() {
       if (answer.status === 'error') setMessage(t(errorKey(answer.error)));
       const returnTo = answer.status === 'none' ? null : answer.returnTo;
       const key = returnTo && returnTo !== OPEN_DRIVE ? returnTo : rememberedPlan();
-      if (key && returnTo !== OPEN_DRIVE) await openPlan(key);
-      else await showStart();
+      if (key && returnTo !== OPEN_DRIVE) {
+        // A plan that does not open must not stand in the way of the others.
+        await openPlan(key).catch((error) => {
+          fail(error);
+          return showStart();
+        });
+      } else await showStart();
       if (answer.status === 'ok' && returnTo === OPEN_DRIVE) run(openDrive);
     };
     start()

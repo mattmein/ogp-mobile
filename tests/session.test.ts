@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyOps, entriesOf } from '../src/core/harvest';
 import type { HarvestEntry, HarvestOp } from '../src/core/types';
-import { PlanDb } from '../src/store/db';
+import { PlanDb, StoreError } from '../src/store/db';
 import { PlanSession } from '../src/store/session';
 import { FakeDrive } from './support/fakeDrive';
 
@@ -141,6 +141,42 @@ describe('a shared plan', () => {
     expect(session.get().stored).toMatchObject({ baseText: text, ops: [{ opId: 'op-a' }] });
     expect(drive.text(file.id)).toBe('broken');
   });
+
+  it('opens again after the file was no plan for a while', async () => {
+    const { session, file, key } = await open('drive');
+    drive.write(file.id, 'broken', 'anna');
+    await session.sync();
+    const again = await PlanSession.open(key, { db, drive: drive.client('anna'), hasToken: () => true });
+    drive.write(file.id, text, 'anna');
+    await again?.sync();
+    expect(again?.get().status).toBe('ok');
+  });
+
+  it('says "not double-checked" until it is, also after the app was closed', async () => {
+    const { session, file, key } = await open('drive');
+    drive.fail = ({ kind }) => (kind === 'revisions' ? { status: 403 } : undefined);
+    await session.record(add('a'));
+    await session.sync();
+    expect(session.get()).toMatchObject({ status: 'unverified', stored: { ops: [] } });
+    const again = await PlanSession.open(key, { db, drive: drive.client('anna'), hasToken: () => true });
+    await again?.sync();
+    expect(again?.get().status).toBe('unverified');
+    drive.fail = () => undefined;
+    await again?.sync();
+    expect(again?.get()).toMatchObject({ status: 'ok', stored: { uploads: [] } });
+    expect(file.revisions).toHaveLength(2);
+  });
+
+  it('says so when the device is too full to note down an upload', async () => {
+    const { session, file } = await open('drive');
+    signedIn = false;
+    await session.record(add('a'));
+    signedIn = true;
+    vi.spyOn(db, 'update').mockRejectedValue(new StoreError('full'));
+    await session.sync();
+    expect(session.get().status).toBe('device-full');
+    expect(file.revisions).toHaveLength(1);
+  });
 });
 
 describe('a run that ends late', () => {
@@ -223,6 +259,17 @@ describe('two changes to one entry', () => {
     if (conflict) await session.resolve(conflict, 'theirs');
     expect(session.get()).toMatchObject({ conflicts: [], undone: [], stored: { ops: [] } });
     expect(quantities()).toEqual([8]);
+  });
+
+  it('can end with their deletion, without a second question', async () => {
+    const theirs: HarvestOp = { type: 'delete', opId: 'x', targetId: target, base: entry('a') };
+    const { session, quantities } = await contested(theirs);
+    const [conflict] = session.get().conflicts;
+    if (conflict) await session.resolve(conflict, 'theirs');
+    signedIn = true;
+    await session.sync();
+    expect(session.get()).toMatchObject({ status: 'ok', conflicts: [], undone: [] });
+    expect(quantities()).toEqual([]);
   });
 
   it('can bring an entry back that they have deleted', async () => {

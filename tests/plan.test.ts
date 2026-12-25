@@ -79,6 +79,10 @@ describe('trees of one name', () => {
     expect(labels([b, a])).toEqual(labels([a, b]));
   });
 
+  it('are numbered together when only one of them carries the name in the file', () => {
+    expect(labels([tree('a', 1), tree('b', 2, 'Apple')])).toEqual({ a: 'Apple 1', b: 'Apple 2' });
+  });
+
   it('need no number when there is one, or when the gardener has named them', () => {
     expect(labels([tree('a', 1)])).toEqual({ a: 'Apple' });
     expect(labels([tree('a', 1, 'Boskoop'), tree('b', 2, 'Elstar')])).toEqual({

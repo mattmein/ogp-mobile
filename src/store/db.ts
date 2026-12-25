@@ -5,11 +5,17 @@ import type { LedgerItem } from './ledger';
 
 /** An upload; until the revision list was checked, it may have replaced somebody's save. */
 export interface Upload {
+  id: string;
   /** The version it was made from. */
   base: DriveFile;
-  text: string;
+  /** The desktop save its text goes back to (`desktopSave`). */
+  save: string | null;
   /** Null until Google has answered: maybe it never arrived. */
   revisionId: string | null;
+  /** To find it without an answer; null once Google has answered. */
+  text: string | null;
+  /** ISO time. */
+  at: string;
 }
 
 export interface StoredPlan {
@@ -23,7 +29,7 @@ export interface StoredPlan {
   base: DriveFile | null;
   /** Not yet in the cloud. */
   ops: HarvestOp[];
-  /** Written down before each upload, empty once the last one is checked. */
+  /** Written down before each upload, and taken out once it is checked. */
   uploads: Upload[];
   /** An upload has replaced a desktop save for good, and the user has not been told. */
   replacedSave: boolean;

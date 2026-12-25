@@ -22,10 +22,13 @@ app has no server. Facts that limit the design:
 4. *Trust no upload:* right before an upload the file is read again, and the upload is written down on the
    device together with the version it was made from. Afterwards the revision list shows whether somebody
    saved in between, also when the app was closed at that moment and is opened a day later. An operation
-   leaves the queue only when the content in the cloud shows it.
+   leaves the queue only when the content in the cloud shows it. An upload counts as checked only when the
+   list reaches up to the current content; until then it stays noted down and the app says "saved, but not
+   double-checked". After a week it gives up.
 5. *The newest desktop save stands as a whole.* The app never changes the layout, and it leaves
-   `metadata.modified` alone. So every version of the file names the desktop save it goes back to. If an
-   upload of ours has replaced a newer save, that save goes back in full, with the harvest entries added.
+   `metadata.modified` alone. So every version of the file names the desktop save it goes back to. (Only the
+   link to a new season is written without a new time, so it is part of the name.) If an upload of ours has
+   replaced a newer save, that save goes back in full, with the harvest entries added.
    Layouts are never merged: a merge brought deleted beds back and doubled grouped objects.
 6. *Ask, do not decide:* if two people changed the same entry, the user chooses. The answer is stored as an
    operation on top of the other change, so it survives a closed app or an expired sign-in.
@@ -36,13 +39,17 @@ app has no server. Facts that limit the design:
 **Consequences.**
 
 - About once an hour, and after closing the app, a tap on "sign in" is needed. Entries wait until then.
-- The safeguard needs Drive's revision list. Without it the app says "saved, but not double-checked".
+- The safeguard needs Drive's revision list. Without it everything still works, but nothing is safe from
+  a save in the same second.
 - What stays open, because the last upload always wins:
   - Between an upload and its check others see a file without the replaced save. If the desktop opens and
     saves that file before the phone is back, both saves cannot stand. The later one does, and the app
-    tells the user to look at the older one in Drive's versions.
-  - A harvest entry that is deleted or changed in the same seconds in which others save can fall back. The
-    device that did it notices; a change made at the desktop is not noticed by anybody.
+    tells the user to look at the older one in Drive's versions. It also says so when the desktop had the
+    older one open all along and nothing is missing, because it cannot tell the two apart.
+  - A harvest entry that is deleted or changed while others save, or before a replaced save is back, can
+    fall back. The device that did it notices; a change made at the desktop is not noticed by anybody.
+  - If somebody puts an old version back by hand within the second between look and upload, the newer save
+    comes back without a word.
   - An upload whose connection broke may be applied by Google later and replace newer work.
 - "Last modified" in the file is the time of the last desktop save. The desktop does not show or use it.
 - All of this is tested against a stand-in for Drive (`tests/support/fakeDrive.ts`), with random orders of

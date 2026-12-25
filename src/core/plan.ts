@@ -8,6 +8,7 @@ import type {
   SpeciesCalendar,
   SuccessionEntry,
 } from './types';
+import { plantLabel } from './names';
 
 /** The newest format this app may WRITE (desktop: MAX_SUPPORTED_FILE_VERSION). */
 export const MAX_VERSION: readonly [number, number] = [1, 5];
@@ -159,15 +160,16 @@ export function parsePlan(source: string): PlanModel {
   }
 
   // Trees are harvested one by one, so two apple trees must be told apart.
-  const byName = new Map<string, { plant: Plant; x: number }[]>();
+  // The German label, because it is the only one that differs from the names in the file.
+  const byLabel = new Map<string, { plant: Plant; x: number }[]>();
   for (const object of flat) {
     const plant = plantById.get(object.item_id ?? '');
     if (plant?.objectType !== 'TREE') continue;
-    const key = `${plant.speciesKey}\n${plant.name.trim().toLowerCase()}`;
+    const label = plantLabel(plant, 'de').toLowerCase();
     const x = num(object.center_x) ?? num(object.x) ?? 0;
-    byName.set(key, [...(byName.get(key) ?? []), { plant, x }]);
+    byLabel.set(label, [...(byLabel.get(label) ?? []), { plant, x }]);
   }
-  for (const trees of byName.values()) {
+  for (const trees of byLabel.values()) {
     if (trees.length < 2) continue;
     trees.sort((a, b) => a.x - b.x || (a.plant.id < b.plant.id ? -1 : 1));
     trees.forEach(({ plant }, i) => (plant.number = i + 1));

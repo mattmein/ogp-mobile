@@ -25,7 +25,8 @@ funktioniert auch ohne Netz; Einträge werden dann später abgeglichen.
 Die Anmeldung gilt etwa eine Stunde und endet auch, wenn die App ganz geschlossen wird. Danach genügt
 ein Tipp auf die Statuszeile. Einträge warten so lange auf dem Gerät. Safari löscht aber die Daten von
 Seiten, die sieben Tage nicht benutzt wurden: Lege die App deshalb auf den Startbildschirm und achte
-darauf, dass oben *Gespeichert* steht.
+darauf, dass oben *Gespeichert* steht. Steht dort *nicht gegengeprüft*, konnte die App noch nicht
+nachsehen, ob gleichzeitig jemand anderes gespeichert hat. Sie holt das beim nächsten Abgleich nach.
 
 ### Zusammen mit dem Computer
 

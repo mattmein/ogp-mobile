@@ -5,7 +5,7 @@ import { syncPlan, type SyncOutcome } from '../cloud/sync';
 import { applyOps, entriesOf, PlanWriteError, recordId, storedSpecies } from '../core/harvest';
 import { parsePlan } from '../core/plan';
 import type { HarvestEntry, HarvestOp, PlanModel } from '../core/types';
-import type { PlanDb, StoredPlan } from './db';
+import { StoreError, type PlanDb, type StoredPlan, type Upload } from './db';
 import { findUndone, redo, remember, type Undone } from './ledger';
 
 /** Somebody else changed the entry that a waiting change was made for. */
@@ -26,6 +26,7 @@ export type SyncStatus =
   | 'read-only'
   | 'newer'
   | 'full'
+  | 'device-full'
   | 'gone'
   | 'busy'
   | 'failed';
@@ -49,18 +50,30 @@ export interface SessionDeps {
 
 /** Takes over what a sync has found out. Changes made meanwhile, here or in another tab, stay. */
 export function afterSync(current: StoredPlan, outcome: SyncOutcome, now: Date): StoredPlan {
-  const { status, head, confirmed, check } = outcome;
-  if (!head) return current;
-  const seen = { ...current, name: head.file.name, baseText: head.text, base: head.file };
+  const { status, head, confirmed, checked, unchecked, hasReplaced } = outcome;
+  const known = {
+    ...withUploads(current, unchecked, now),
+    replacedSave: current.replacedSave || hasReplaced,
+  };
+  known.uploads = known.uploads.filter(({ id }) => !checked.includes(id));
+  if (!head) return known;
+  const seen = { ...known, name: head.file.name, baseText: head.text, base: head.file };
   if (status !== 'ok') return seen;
   const done = new Set(confirmed.map((op) => op.opId));
   return {
     ...seen,
     ops: current.ops.filter((op) => !done.has(op.opId)),
     written: remember(current.written, confirmed, head.text, now),
-    uploads: [],
-    replacedSave: current.replacedSave || check === 'replaced',
   };
+}
+
+/** After that, Google's list will not tell any more. */
+const CHECK_FOR_MS = 7 * 86_400_000;
+
+export function withUploads(current: StoredPlan, uploads: Upload[], now: Date): StoredPlan {
+  const byId = new Map([...current.uploads, ...uploads].map((upload) => [upload.id, upload]));
+  const isRecent = ({ at }: Upload) => now.getTime() - Date.parse(at) < CHECK_FOR_MS;
+  return { ...current, uploads: [...byId.values()].filter(isRecent) };
 }
 
 /** One sync per plan at a time, in all tabs. A tab that sleeps with the lock must not stop it. */
@@ -174,6 +187,8 @@ export class PlanSession {
     await this.change((stored) => ({
       ...stored,
       ops: [...stored.ops.filter((o) => recordId(o) !== recordId(op)), ...mine],
+      // Their change is accepted: do not ask about it a second time.
+      written: mine.length ? stored.written : stored.written.filter(({ id }) => id !== recordId(op)),
     }));
     void this.sync();
   }
@@ -243,16 +258,19 @@ export class PlanSession {
         const outcome = await syncPlan({
           drive,
           stored: sent,
-          saveUploads: (uploads) => db.update(key, (current) => ({ ...current, uploads })),
+          now: () => this.now,
+          saveUpload: (upload) => db.update(key, (plan) => withUploads(plan, [upload], this.now)),
         });
         const stored = await db.update(key, (current) => afterSync(current, outcome, this.now));
-        const status =
-          outcome.status === 'ok' && outcome.check === 'unknown' ? 'unverified' : outcome.status;
+        // Also in the run that gives up on an old upload.
+        const isOpen = outcome.unchecked.length > 0 || stored.uploads.length > 0;
+        const status = outcome.status === 'ok' && isOpen ? 'unverified' : outcome.status;
         this.show(stored, status, outcome.head?.file.lastModifiedBy ?? this.snapshot.changedBy);
       });
     } catch (error) {
       console.error('sync failed', error);
-      this.show(this.snapshot.stored, 'failed');
+      const isFull = error instanceof StoreError && error.kind === 'full';
+      this.show(this.snapshot.stored, isFull ? 'device-full' : 'failed');
     }
   }
 }

@@ -11,6 +11,7 @@ const texts: Record<SyncStatus, TextKey> = {
   'read-only': 'readOnlyDrive',
   newer: 'newerStatus',
   full: 'driveFull',
+  'device-full': 'errFull',
   gone: 'gone',
   busy: 'busy',
   failed: 'failed',
@@ -36,7 +37,7 @@ export function statusText(
   if (waiting && status !== 'syncing') {
     return { text: t('pending', { n: waiting }), urgent: status !== 'offline', icon: 'sync' };
   }
-  const urgent = ['gone', 'full', 'failed'].includes(status);
+  const urgent = ['gone', 'full', 'device-full', 'failed'].includes(status);
   return { text: t(texts[status]), urgent, icon: urgent ? 'alert' : 'drive' };
 }
 

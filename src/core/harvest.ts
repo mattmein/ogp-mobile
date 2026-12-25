@@ -292,12 +292,15 @@ export function applyOps(text: string, ops: HarvestOp[]): { text: string; result
 
 /**
  * Names the desktop save a text goes back to: the desktop writes the time in
- * microseconds with every save, and this app leaves it alone. Two texts with the same
+ * microseconds with every save, and this app leaves it alone. Only when it starts a new
+ * season, it adds the link to the old file without a new time. Two texts with the same
  * name differ in harvest entries only. Null when the text does not say.
  */
 export function desktopSave(text: string): string | null {
-  const { metadata } = JSON.parse(text) as Record<string, unknown>;
-  return (isDict(metadata) && str(metadata.modified)) || null;
+  const { metadata, linked_seasons: seasons } = JSON.parse(text) as Record<string, unknown>;
+  const time = isDict(metadata) ? str(metadata.modified) : '';
+  if (!time) return null;
+  return seasons ? `${time} ${JSON.stringify(seasons)}` : time;
 }
 
 /** `text` with the entries that `others` have and `before` did not, each as it is. */

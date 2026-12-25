@@ -206,6 +206,26 @@ test('offers nothing to enter to somebody who may only look', async ({ context }
   await expect(page.getByRole('button', { name: /^Ernte eintragen/ })).toHaveCount(0);
 });
 
+test('a stored plan that does not open leaves the way to the others free', async ({ context }) => {
+  const page = await openShared(context, 'anna');
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const open = indexedDB.open('ogp-mobile');
+        open.onsuccess = () => {
+          const store = open.result.transaction('plans', 'readwrite').objectStore('plans');
+          store.getAll().onsuccess = ({ target }) => {
+            const [plan] = (target as IDBRequest).result;
+            store.put({ ...plan, baseText: 'kaputt' }).onsuccess = resolve;
+          };
+        };
+      }),
+  );
+  await page.reload();
+  await expect(page.getByText('Das ist keine Plandatei von Open Garden Planner.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Garten/ })).toBeVisible();
+});
+
 test('says inside the sheet that an entry could not be stored', async ({ context }) => {
   const page = await openShared(context, 'anna');
   await page.evaluate(() => {

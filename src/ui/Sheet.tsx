@@ -20,8 +20,10 @@ export function Sheet(props: {
       dialog?.style.setProperty('--keyboard', `${Math.max(0, Math.round(covered))}px`);
     };
     view?.addEventListener('resize', lift);
+    view?.addEventListener('scroll', lift);
     return () => {
       view?.removeEventListener('resize', lift);
+      view?.removeEventListener('scroll', lift);
       dialog?.close();
     };
   }, []);
