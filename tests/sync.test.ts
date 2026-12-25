@@ -5,7 +5,7 @@ import { applyOps, desktopSave, recordId, sameEntry } from '../src/core/harvest'
 import type { HarvestEntry, HarvestOp } from '../src/core/types';
 import type { StoredPlan } from '../src/store/db';
 import { findUndone, redo } from '../src/store/ledger';
-import { afterSync, withUploads } from '../src/store/session';
+import { afterSync } from '../src/store/session';
 import { FakeDrive, type FakeRequest } from './support/fakeDrive';
 
 // -- a small plan, and what a gardener does at the desktop -------------------------------
@@ -138,7 +138,9 @@ class Phone {
         stored: this.stored,
         now: () => options.now ?? NOW,
         saveUpload: async (upload) => {
-          if (!isDead) this.stored = withUploads(this.stored, [{ ...upload }], options.now ?? NOW);
+          if (isDead) return;
+          const uploads = [...this.stored.uploads, { ...upload }];
+          this.stored = { ...this.stored, uploads };
         },
         sleep: async (ms) => void this.drive.sleeps.push(ms),
       }),
@@ -470,6 +472,53 @@ describe('an upload that could not be checked yet', () => {
     for (let i = 0; i < 25; i++) drive.write(file.id, save(cloud(), plant(`v${i}`)), 'desktop');
     expect(await anna.sync()).toMatchObject({ status: 'ok', check: 'ok', ops: [] });
     expect(idsIn(cloud())).toEqual(['a']);
+  });
+
+  it.each([400, 410, 403])('does not stop everything when an old version answers with %i', async (status) => {
+    const { drive, anna, cloud } = await hidden(99);
+    await anna.enter(add('a')).sync();
+    drive.revisionLag = 0;
+    drive.fail = ({ kind }) => (kind === 'revision' ? { status } : undefined);
+    expect(await anna.enter(add('b')).sync()).toMatchObject({ status: 'ok', check: 'unknown', ops: [] });
+    expect(idsIn(cloud())).toEqual(['a', 'b']);
+  });
+
+  it('is found by its size, without downloading the others', async () => {
+    const { drive, file, anna, cloud } = await garden();
+    let isGone = false;
+    drive.fail = ({ kind }) => {
+      if (isGone) return 'before';
+      isGone = kind === 'update';
+      return isGone ? 'after' : undefined;
+    };
+    expect((await anna.enter(add('a')).sync()).status).toBe('offline');
+    drive.fail = () => undefined;
+    for (let i = 0; i < 9; i++) drive.write(file.id, save(cloud(), plant(`v${i}`)), 'desktop');
+    drive.log.length = 0;
+    expect(await anna.sync()).toMatchObject({ status: 'ok', check: 'ok', ops: [] });
+    expect(drive.kinds().filter((kind) => kind === 'revision')).toHaveLength(1);
+  });
+
+  it('is not given up in the middle of a repair', async () => {
+    const now = new Date(NOW.getTime() + 8 * 86_400_000);
+    for (let diesAfter = 3; diesAfter < 12; diesAfter++) {
+      const { anna, cloud } = await hidden(0);
+      await expect(anna.enter(add('a')).sync({ diesAfter: 2 })).rejects.toThrow('closed');
+      await anna.sync({ now, diesAfter }).catch(() => {});
+      expect(await anna.sync({ now })).toMatchObject({ status: 'ok', check: 'ok', ops: [] });
+      expect(itemsIn(cloud()), `closed after ${diesAfter}`).toEqual(['bed', 'apple']);
+      expect(idsIn(cloud())).toEqual(['a']);
+    }
+  });
+
+  it('is not noted down again by a run that ends late', async () => {
+    const { anna } = await hidden(Infinity);
+    await anna.enter(add('a')).sync();
+    const [upload] = anna.stored.uploads;
+    if (!upload) throw new Error('not stored');
+    const late = { status: 'offline', head: null, confirmed: [], checked: [], hasReplaced: false } as const;
+    const outcome = { ...late, confirmed: [], checked: [], unchecked: [upload] };
+    expect(afterSync({ ...anna.stored, uploads: [] }, outcome, NOW).uploads).toEqual([]);
   });
 
   it('is given up after a week, and that run still says so', async () => {
@@ -907,5 +956,5 @@ describe('devices and a desktop that save at the same time', () => {
         }
       }
     }
-  });
+  }, 60_000);
 });

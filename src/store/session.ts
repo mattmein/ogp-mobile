@@ -5,7 +5,7 @@ import { syncPlan, type SyncOutcome } from '../cloud/sync';
 import { applyOps, entriesOf, PlanWriteError, recordId, storedSpecies } from '../core/harvest';
 import { parsePlan } from '../core/plan';
 import type { HarvestEntry, HarvestOp, PlanModel } from '../core/types';
-import { StoreError, type PlanDb, type StoredPlan, type Upload } from './db';
+import { StoreError, type PlanDb, type StoredPlan } from './db';
 import { findUndone, redo, remember, type Undone } from './ledger';
 
 /** Somebody else changed the entry that a waiting change was made for. */
@@ -51,11 +51,11 @@ export interface SessionDeps {
 /** Takes over what a sync has found out. Changes made meanwhile, here or in another tab, stay. */
 export function afterSync(current: StoredPlan, outcome: SyncOutcome, now: Date): StoredPlan {
   const { status, head, confirmed, checked, unchecked, hasReplaced } = outcome;
-  const known = {
-    ...withUploads(current, unchecked, now),
-    replacedSave: current.replacedSave || hasReplaced,
-  };
-  known.uploads = known.uploads.filter(({ id }) => !checked.includes(id));
+  // One that is not stored any more was checked by another run: it stays out.
+  const uploads = current.uploads
+    .filter(({ id }) => !checked.includes(id))
+    .map((upload) => unchecked.find(({ id }) => id === upload.id) ?? upload);
+  const known = { ...current, uploads, replacedSave: current.replacedSave || hasReplaced };
   if (!head) return known;
   const seen = { ...known, name: head.file.name, baseText: head.text, base: head.file };
   if (status !== 'ok') return seen;
@@ -64,17 +64,13 @@ export function afterSync(current: StoredPlan, outcome: SyncOutcome, now: Date):
     ...seen,
     ops: current.ops.filter((op) => !done.has(op.opId)),
     written: remember(current.written, confirmed, head.text, now),
+    // Only a run that went through may give up: another could be in the middle of a repair.
+    uploads: uploads.filter(({ at }) => now.getTime() - Date.parse(at) < CHECK_FOR_MS),
   };
 }
 
-/** After that, Google's list will not tell any more. */
+/** What Google has not told by then, it will not tell any more. */
 const CHECK_FOR_MS = 7 * 86_400_000;
-
-export function withUploads(current: StoredPlan, uploads: Upload[], now: Date): StoredPlan {
-  const byId = new Map([...current.uploads, ...uploads].map((upload) => [upload.id, upload]));
-  const isRecent = ({ at }: Upload) => now.getTime() - Date.parse(at) < CHECK_FOR_MS;
-  return { ...current, uploads: [...byId.values()].filter(isRecent) };
-}
 
 /** One sync per plan at a time, in all tabs. A tab that sleeps with the lock must not stop it. */
 async function exclusively<R>(key: string, run: () => Promise<R>): Promise<R> {
@@ -259,7 +255,8 @@ export class PlanSession {
           drive,
           stored: sent,
           now: () => this.now,
-          saveUpload: (upload) => db.update(key, (plan) => withUploads(plan, [upload], this.now)),
+          saveUpload: (upload) =>
+            db.update(key, (plan) => ({ ...plan, uploads: [...plan.uploads, upload] })),
         });
         const stored = await db.update(key, (current) => afterSync(current, outcome, this.now));
         // Also in the run that gives up on an old upload.

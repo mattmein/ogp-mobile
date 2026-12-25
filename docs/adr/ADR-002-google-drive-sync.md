@@ -40,14 +40,16 @@ app has no server. Facts that limit the design:
 
 - About once an hour, and after closing the app, a tap on "sign in" is needed. Entries wait until then.
 - The safeguard needs Drive's revision list. Without it everything still works, but nothing is safe from
-  a save in the same second.
+  a save made while an upload is running. With a large plan on a slow connection that is many seconds.
+- After a real collision the versions since then are downloaded once more, to find the newest save.
 - What stays open, because the last upload always wins:
   - Between an upload and its check others see a file without the replaced save. If the desktop opens and
     saves that file before the phone is back, both saves cannot stand. The later one does, and the app
     tells the user to look at the older one in Drive's versions. It also says so when the desktop had the
     older one open all along and nothing is missing, because it cannot tell the two apart.
   - A harvest entry that is deleted or changed while others save, or before a replaced save is back, can
-    fall back. The device that did it notices; a change made at the desktop is not noticed by anybody.
+    fall back. The device that did it notices. Nobody notices a change made at the desktop: an entry deleted
+    there while a phone still has an upload to check can come back.
   - If somebody puts an old version back by hand while an upload is still to be checked, and that upload
     has replaced a save, the newest save comes back. Doing it once more then stands.
   - An upload whose connection broke may be applied by Google later and replace newer work.

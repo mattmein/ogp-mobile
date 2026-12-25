@@ -141,7 +141,7 @@ async function exchange(
         text = result.text;
       } catch (error) {
         // An old version did not load. That must not keep new entries from the file.
-        if (!isTemporary(error)) throw error;
+        if (!(error instanceof DriveError) || error.kind === 'auth') throw error;
         results.push('unknown');
       }
     }
@@ -239,26 +239,30 @@ async function putBack(
   const between = revisions.slice(from + 1, at);
   if (!between.length) return fine;
 
-  const read = (list: DriveRevision[]) => Promise.all(list.map((r) => cloud.textOf(r)));
-  const [before, ...others] = (await read(revisions.slice(from, at))).filter(isText);
+  const texts = await inTurn(revisions.slice(from, at), (r) => cloud.textOf(r));
+  const [before, ...others] = texts.filter(isText);
   if (!before || others.length < between.length || !upload.save) return unknown;
 
   let best = text;
   let check: Check = 'ok';
   if ([text, ...others].some((version) => desktopSave(version) !== upload.save)) {
-    const older = await read(revisions.slice(Math.max(0, from - OLDER_LIMIT), from));
-    // All of them: with a gap, an old save that comes up again would look like a new one.
-    const later = await read(revisions.slice(at + 1));
-    const upToOurs = [...older, before, ...others].filter(isText);
-    const versions = [...upToOurs, ...later.filter(isText), text];
-    // The newest save is the one that turned up last. A phone that was behind can bring
-    // an old one back to the end of the list, but never one that nobody has seen.
-    const saves = [...new Set(versions.map(desktopSave))];
-    best = versions.findLast((version) => desktopSave(version) === saves.at(-1)) ?? text;
+    // The newest save is the one that turned up last. A phone that was behind can bring an
+    // old one back to the end of the list, but never one that nobody has seen. So all later
+    // versions are looked at: with a gap, an old save would look like a new one.
+    const involved = revisions.filter((_, i) => i !== at && i >= from - OLDER_LIMIT);
+    const found = await inTurn(involved, (r) => cloud.saveOf(r));
+    const saves = [...new Set([...found, desktopSave(text)])].filter((save) => save !== undefined);
+    const newest = saves.at(-1);
+    if (desktopSave(text) !== newest) {
+      const version = involved[found.lastIndexOf(newest)];
+      const newer = version && (await cloud.textOf(version));
+      if (!newer) return unknown;
+      best = newer;
+    }
 
     const lost = Math.max(...others.map((version) => saves.indexOf(desktopSave(version))));
     // It may have been back for a while, but nobody knows what the desktop had open.
-    if (lost > saves.indexOf(upload.save) && desktopSave(best) !== saves[lost]) check = 'replaced';
+    if (lost > saves.indexOf(upload.save) && newest !== saves[lost]) check = 'replaced';
   }
   try {
     return { text: adoptEntries(best, before, [...others, text]), check };
@@ -268,6 +272,15 @@ async function putBack(
   }
 }
 
+/** A few at a time: a history can hold a hundred versions of some megabytes. */
+async function inTurn<T, R>(list: T[], work: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  for (let i = 0; i < list.length; i += 4) {
+    results.push(...(await Promise.all(list.slice(i, i + 4).map(work))));
+  }
+  return results;
+}
+
 const isText = (text: string | null): text is string => text !== null;
 
 // -- the file and its history --------------------------------------------------------
@@ -275,6 +288,7 @@ const isText = (text: string | null): text is string => text !== null;
 /** Reads one file and downloads no content twice. */
 class CloudFile {
   private readonly texts = new Map<string, string>();
+  private readonly saves = new Map<string, string | null>();
 
   constructor(
     readonly drive: SyncDrive,
@@ -340,7 +354,10 @@ class CloudFile {
     const from = indexOf(revisions, base);
     if (from < 0) return null;
     const later = revisions.slice(from + 1);
-    const texts = await Promise.all(later.slice(0, SEARCH_LIMIT).map((r) => this.textOf(r)));
+    const size = new TextEncoder().encode(text ?? '').length;
+    const texts = await inTurn(later.slice(0, SEARCH_LIMIT), async (r) =>
+      r.size === null || r.size === size ? this.textOf(r) : '',
+    );
     // The last one: another phone may have written the very same text before us.
     const at = text === null ? -1 : texts.lastIndexOf(text);
     if (!isComplete || !texts.every(isText)) return null;
@@ -351,15 +368,32 @@ class CloudFile {
   async textOf(revision: DriveRevision): Promise<string | null> {
     const known = this.texts.get(contentKey(revision) ?? '');
     if (known !== undefined) return known;
+    const text = await this.load(revision);
+    if (text !== null) this.keep(revision, text);
+    return text;
+  }
+
+  /** `desktopSave` of a version, without keeping its text; undefined if unreadable. */
+  async saveOf(revision: DriveRevision): Promise<string | null | undefined> {
+    const key = contentKey(revision) ?? '';
+    const known = this.texts.get(key);
+    if (known !== undefined) return desktopSave(known);
+    if (this.saves.has(key)) return this.saves.get(key);
+    const text = await this.load(revision);
+    if (text === null) return undefined;
+    const save = desktopSave(text);
+    this.saves.set(key, save);
+    return save;
+  }
+
+  private async load(revision: DriveRevision): Promise<string | null> {
     try {
       const text = await this.drive.downloadRevision(this.id, revision.id);
-      if (!isDict(JSON.parse(text))) return null;
-      this.keep(revision, text);
-      return text;
+      return isDict(JSON.parse(text)) ? text : null;
     } catch (error) {
       const isUnreadable =
         error instanceof SyntaxError ||
-        (error instanceof DriveError && /^(forbidden|notFound|corrupt)$/.test(error.kind));
+        (error instanceof DriveError && /^(forbidden|notFound|corrupt|request)$/.test(error.kind));
       if (isUnreadable) return null;
       throw error;
     }

@@ -151,7 +151,11 @@ export class FakeDrive {
         return new Response(new Uint8Array(this.head(file).bytes));
       case 'revisions': {
         const shown = this.revisionLag-- > 0 ? file.revisions.slice(0, -1) : file.revisions;
-        const items = shown.map((r) => ({ id: r.id, md5Checksum: md5(r.bytes) }));
+        const items = shown.map((r) => ({
+          id: r.id,
+          md5Checksum: md5(r.bytes),
+          size: String(r.bytes.length),
+        }));
         return this.page(url, 'revisions', items);
       }
       case 'revision': {

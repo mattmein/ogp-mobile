@@ -15,6 +15,8 @@ export interface DriveFile {
 export interface DriveRevision {
   id: string;
   md5Checksum: string | null;
+  /** In bytes. */
+  size: number | null;
 }
 
 export type DriveErrorKind =
@@ -136,8 +138,12 @@ export class DriveClient {
 
   /** Oldest first, as Google sends them. The oldest ones may be missing. */
   async listRevisions(id: string): Promise<DriveRevision[]> {
-    const revisions = await this.pages(`${fileUrl(id)}/revisions`, 'revisions', 'id,md5Checksum');
-    return revisions.map((r) => ({ id: text(r.id) ?? '', md5Checksum: text(r.md5Checksum) }));
+    const revisions = await this.pages(`${fileUrl(id)}/revisions`, 'revisions', 'id,md5Checksum,size');
+    return revisions.map((r) => ({
+      id: text(r.id) ?? '',
+      md5Checksum: text(r.md5Checksum),
+      size: Number(text(r.size)) || null, // Google writes long numbers as text
+    }));
   }
 
   async downloadRevision(id: string, revisionId: string): Promise<string> {
