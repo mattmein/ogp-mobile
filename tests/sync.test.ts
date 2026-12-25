@@ -446,6 +446,21 @@ describe('an upload that could not be checked yet', () => {
     expect(idsIn(cloud())).toEqual(['a', 'b']);
   });
 
+  it('is checked much later without mistaking an old save for the newest', async () => {
+    const { drive, file, anna, cloud } = await hidden(99);
+    await anna.enter(add('a')).sync();
+    const old = save(cloud(), plant('old'));
+    drive.write(file.id, old, 'desktop');
+    for (let i = 0; i < 12; i++) drive.write(file.id, save(cloud(), plant(`v${i}`)), 'desktop');
+    const newest = cloud();
+    // A phone that was behind brings the old one up, and puts the newest back.
+    drive.write(file.id, applyOps(old, [add('b')]).text, 'ben');
+    drive.write(file.id, applyOps(newest, [add('b')]).text, 'ben');
+    drive.revisionLag = 0;
+    expect(await anna.sync()).toMatchObject({ status: 'ok', check: 'replaced' });
+    expect(cloud()).toBe(applyOps(newest, [add('b')]).text);
+  });
+
   it('is not looked for forever when it never arrived', async () => {
     const { drive, file, anna, cloud } = await garden();
     let isGone = false;
@@ -640,13 +655,17 @@ describe('a desktop save that an upload has replaced', () => {
     expect(all.cloud()).toBe(applyOps(linked, [add('a')]).text);
   });
 
-  it('is reported, not brought back, when somebody has put an old version back by hand', async () => {
-    const { drive, file, anna, cloud } = await race(plant('plum'));
+  /** Nobody can tell that from another phone that has taken its entry out again. */
+  it('comes back even if somebody puts an old version back by hand, but only once', async () => {
+    const { drive, file, anna, cloud, saved } = await race(plant('plum'));
     await expect(anna.enter(add('a')).sync({ diesAfter: 2 })).rejects.toThrow('closed');
     drive.onRequest = () => {};
     drive.write(file.id, start, 'owner');
-    expect(await anna.sync()).toMatchObject({ status: 'ok', check: 'replaced', ops: [] });
-    expect(cloud()).toBe(applyOps(start, [add('a')]).text);
+    expect(await anna.sync()).toMatchObject({ status: 'ok', check: 'ok', ops: [] });
+    expect(cloud()).toBe(applyOps(saved, [add('a')]).text);
+    drive.write(file.id, start, 'owner');
+    expect(await anna.enter(add('b')).sync()).toMatchObject({ status: 'ok', check: 'ok', ops: [] });
+    expect(cloud()).toBe(applyOps(start, [add('b')]).text);
   });
 
   it('goes back as it was when it comes from a newer desktop', async () => {

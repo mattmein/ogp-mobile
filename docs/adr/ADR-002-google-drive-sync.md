@@ -48,8 +48,8 @@ app has no server. Facts that limit the design:
     older one open all along and nothing is missing, because it cannot tell the two apart.
   - A harvest entry that is deleted or changed while others save, or before a replaced save is back, can
     fall back. The device that did it notices; a change made at the desktop is not noticed by anybody.
-  - If somebody puts an old version back by hand within the second between look and upload, the newer save
-    comes back without a word.
+  - If somebody puts an old version back by hand while an upload is still to be checked, and that upload
+    has replaced a save, the newest save comes back. Doing it once more then stands.
   - An upload whose connection broke may be applied by Google later and replace newer work.
 - "Last modified" in the file is the time of the last desktop save. The desktop does not show or use it.
 - All of this is tested against a stand-in for Drive (`tests/support/fakeDrive.ts`), with random orders of

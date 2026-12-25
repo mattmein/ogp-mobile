@@ -75,8 +75,8 @@ const ROUNDS = 10;
 const FAILURES = 3;
 /** So many versions after its base an upload whose answer is missing must have arrived. */
 const SEARCH_LIMIT = 20;
-/** Versions before our base, and at the end, that show in which order the desktop saved. */
-const ORDER_LIMIT = 10;
+/** Versions before our base that show in which order the desktop has saved. */
+const OLDER_LIMIT = 10;
 
 /**
  * Throws only for a file that is no plan (`PlanFormatError`, `DriveError` 'corrupt') and
@@ -133,12 +133,10 @@ async function exchange(
     if (!head.file.canEdit) return { status: 'read-only', head, confirmed: [] };
 
     let { text } = head;
-    // One of ours may look like an old version, after an entry was added and deleted.
-    const isOurs = unchecked.some((u) => isRevisionOf(u, head));
     const results: Check[] = [];
     for (const upload of unchecked) {
       try {
-        const result = await putBack(cloud, upload, history, text, isOurs);
+        const result = await putBack(cloud, upload, history, text);
         results.push(result.check);
         text = result.text;
       } catch (error) {
@@ -229,11 +227,10 @@ async function putBack(
   upload: Upload,
   history: History,
   text: string,
-  isOurs: boolean,
 ): Promise<{ text: string; check: Check }> {
   const unknown = { text, check: 'unknown' as const };
   const fine = { text, check: 'ok' as const };
-  const { head, revisions } = history;
+  const { revisions } = history;
   const at = await cloud.find(upload, history);
   if (at === null) return unknown;
   if (at < 0) return fine; // it never arrived
@@ -249,16 +246,15 @@ async function putBack(
   let best = text;
   let check: Check = 'ok';
   if ([text, ...others].some((version) => desktopSave(version) !== upload.save)) {
-    const older = await read(revisions.slice(Math.max(0, from - ORDER_LIMIT), from));
-    const later = await read(revisions.slice(at + 1).slice(-ORDER_LIMIT));
+    const older = await read(revisions.slice(Math.max(0, from - OLDER_LIMIT), from));
+    // All of them: with a gap, an old save that comes up again would look like a new one.
+    const later = await read(revisions.slice(at + 1));
     const upToOurs = [...older, before, ...others].filter(isText);
     const versions = [...upToOurs, ...later.filter(isText), text];
     // The newest save is the one that turned up last. A phone that was behind can bring
     // an old one back to the end of the list, but never one that nobody has seen.
     const saves = [...new Set(versions.map(desktopSave))];
-    // In Drive, somebody has put an old version back by hand. That is meant to stand.
-    const isRestored = !isOurs && upToOurs.includes(head.text);
-    if (!isRestored) best = versions.findLast((v) => desktopSave(v) === saves.at(-1)) ?? text;
+    best = versions.findLast((version) => desktopSave(version) === saves.at(-1)) ?? text;
 
     const lost = Math.max(...others.map((version) => saves.indexOf(desktopSave(version))));
     // It may have been back for a while, but nobody knows what the desktop had open.
@@ -373,9 +369,6 @@ class CloudFile {
 /** By id, not by content: the old content may be back, with another one in between. */
 const isSameRevision = (a: DriveFile, b: DriveFile): boolean =>
   a.headRevisionId ? a.headRevisionId === b.headRevisionId : a.modifiedTime === b.modifiedTime;
-
-const isRevisionOf = (upload: Upload, { file, text }: Version): boolean =>
-  upload.revisionId ? upload.revisionId === file.headRevisionId : upload.text === text;
 
 const contentKey = (version: DriveFile | DriveRevision): string | null =>
   version.md5Checksum ?? ('headRevisionId' in version ? version.headRevisionId : version.id);
