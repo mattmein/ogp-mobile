@@ -92,10 +92,18 @@ In der [Google Cloud Console](https://console.cloud.google.com):
 
 1. Neues Projekt anlegen. Die **Projektnummer** (nicht die ID) auf der Startseite notieren.
 2. *APIs & Dienste → Bibliothek*: **Google Drive API** und **Google Picker API** aktivieren.
-3. *Google Auth Platform* (früher *OAuth-Zustimmungsbildschirm*): Zielgruppe **Extern**, App-Name und
-   E-Mail eintragen, als Bereich nur `.../auth/drive.file` hinzufügen.
-4. *Zielgruppe → App veröffentlichen*. Im Zustand *Test* müsste jede Person einzeln eingetragen werden
-   und ihre Zustimmung alle 7 Tage erneuern.
+3. *Google Auth Platform* (früher *OAuth-Zustimmungsbildschirm*): Zielgruppe **Extern**, unter
+   *Datenzugriff* nur den Bereich `.../auth/drive.file` hinzufügen. Unter *Branding* eintragen:
+   - App-Name und Kontaktdaten des Entwicklers
+   - Support-E-Mail: Google zeigt sie allen, die sich anmelden. Wer die eigene Adresse nicht zeigen will,
+     nimmt eine eigene Google-Gruppe.
+   - Startseite: `https://<dein-name>.github.io/ogp-mobile/`
+   - Datenschutzerklärung: `https://<dein-name>.github.io/ogp-mobile/privacy.html`
+   - Autorisierte Domain: `<dein-name>.github.io`
+   - kein Logo, sonst verlangt Google eine Überprüfung
+4. *Zielgruppe → App veröffentlichen*. Der Knopf ist gesperrt, solange unter *Branding* etwas fehlt. Im
+   Zustand *Test* muss jede Person unter *Testnutzer* eingetragen sein, auch der Besitzer, sonst meldet
+   Google *403: access_denied*. Dort läuft die Zustimmung nach 7 Tagen ab.
 5. *Clients → Client erstellen → Webanwendung*:
    - Autorisierter Weiterleitungs-URI: `https://<dein-name>.github.io/ogp-mobile/`
      (genau so, mit Schrägstrich am Ende)
@@ -104,7 +112,7 @@ In der [Google Cloud Console](https://console.cloud.google.com):
    Die **Client-ID** notieren. Das *Client Secret* wird nicht gebraucht; bitte nirgends eintragen.
 6. *APIs & Dienste → Anmeldedaten → API-Schlüssel erstellen*, dann einschränken:
    - Websites: `https://<dein-name>.github.io/*`
-   - APIs: nur **Google Picker API**
+   - APIs: nur **Google Picker API** und **Google Drive API**
 
 ### 3. Werte hinterlegen und veröffentlichen
 

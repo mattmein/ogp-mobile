@@ -161,3 +161,16 @@ test.describe('offline', () => {
     await expect(page.locator('.map svg').first()).toBeVisible();
   });
 });
+
+test('tells what happens with the data', async ({ page }) => {
+  // Google asks for this address before it lets anyone sign in, so it must not move.
+  const answer = await page.goto('./privacy.html');
+  expect(answer?.ok()).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Datenschutz', exact: true })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Gartenplan' }).click();
+  const link = page.getByRole('link', { name: 'Datenschutz' });
+  const [opened] = await Promise.all([page.waitForEvent('popup'), link.click()]);
+  await expect(opened).toHaveURL(/\/privacy\.html$/);
+  await expect(opened.getByRole('heading', { name: 'Datenschutz', exact: true })).toBeVisible();
+});
