@@ -1,0 +1,115 @@
+import { expect, type Page, test } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  page.on('pageerror', (error) => {
+    throw error;
+  });
+  await page.clock.setFixedTime(new Date('2027-07-10T12:00:00+02:00'));
+  await page.goto('./');
+  await page.locator('input[type=file]').setInputFiles('tests/fixtures/plans/family-garden.de.ogp');
+});
+
+const canvas = (page: Page) => page.getByRole('img', { name: 'Gartenplan in 3D' });
+const to3D = async (page: Page) => {
+  await page.getByRole('button', { name: 'Plan in 3D' }).click();
+  await expect(canvas(page)).toBeVisible();
+};
+const tapMiddle = async (page: Page) => {
+  const box = await canvas(page).boundingBox();
+  if (!box) throw new Error('no canvas');
+  await canvas(page).tap({ position: { x: box.width / 2, y: box.height / 2 } });
+};
+/** Lets the view come to rest, then compares what is on the screen. */
+const picture = async (page: Page) => {
+  await page.waitForTimeout(700);
+  return (await canvas(page).screenshot()).toString('base64');
+};
+
+test('switches the plan between 2D and 3D, and loads 3D only when asked', async ({ page }) => {
+  const loaded: string[] = [];
+  page.on('request', (request) => {
+    // The service worker fetches everything ahead for use without a network.
+    if (!request.serviceWorker()) loaded.push(request.url());
+  });
+  await expect(page.getByRole('button', { name: 'Plan in 2D' })).toHaveAttribute('aria-pressed', 'true');
+  expect(loaded.filter((url) => url.includes('PlanView3D'))).toEqual([]);
+  await to3D(page);
+  await expect(page.getByRole('button', { name: 'Plan in 3D' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.map svg.pv-canvas')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Plan in 2D' }).click();
+  await expect(page.locator('.map svg.pv-canvas')).toBeVisible();
+  await expect(canvas(page)).toHaveCount(0);
+});
+
+test('draws the season and turns with a finger', async ({ page }) => {
+  await to3D(page);
+  const july = await picture(page);
+  await page.getByRole('button', { name: /^Januar 2027/ }).click();
+  expect(await picture(page)).not.toBe(july);
+  // The month leaves the view alone; fitted anew it is a little closer, as plants are lower now.
+  await page.getByRole('button', { name: 'Einpassen' }).click();
+  const january = await picture(page);
+
+  const box = await canvas(page).boundingBox();
+  if (!box) throw new Error('no canvas');
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 90, y, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator('.info')).toHaveCount(0); // a turn is no tap
+  const turned = await picture(page);
+  expect(turned).not.toBe(january);
+  await page.getByRole('button', { name: 'Einpassen' }).click();
+  expect(await picture(page)).toBe(january);
+});
+
+test('shows one bed and tells what stands in it', async ({ page }) => {
+  await to3D(page);
+  await page.getByRole('button', { name: 'Ganzer Garten' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Hochbeet 1/ }).click();
+  await page.waitForTimeout(700);
+  await tapMiddle(page);
+  await expect(page.locator('.info')).toContainText('Hochbeet 1');
+  await page.locator('.info').getByRole('button', { name: 'Ernte eintragen' }).click();
+  await page.getByLabel('Menge').fill('2');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.locator('.info')).toContainText('2027: 2 kg');
+});
+
+test('stands still when nobody touches it', async ({ page }) => {
+  await to3D(page);
+  await page.waitForTimeout(1500);
+  const frames = await page.evaluate(async () => {
+    let count = 0;
+    const real = window.requestAnimationFrame;
+    window.requestAnimationFrame = (callback) => {
+      count += 1;
+      return real.call(window, callback);
+    };
+    await new Promise((done) => setTimeout(done, 600));
+    window.requestAnimationFrame = real;
+    return count;
+  });
+  expect(frames).toBe(0);
+});
+
+test('works without a network', async ({ page, context, browserName }) => {
+  test.skip(browserName === 'webkit', 'Playwright cannot take WebKit offline with a service worker');
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await context.setOffline(true);
+  await to3D(page);
+});
+
+test('says so when the device has no 3D', async ({ page }) => {
+  await page.evaluate(() => {
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      return kind.startsWith('webgl') ? null : Reflect.apply(real, this, [kind, ...rest]);
+    } as typeof real;
+  });
+  await page.getByRole('button', { name: 'Plan in 3D' }).click();
+  await expect(page.getByText('Dieses Gerät kann die 3D-Ansicht nicht darstellen.')).toBeVisible();
+  await page.getByRole('button', { name: 'Plan in 2D' }).click();
+  await expect(page.locator('.map svg.pv-canvas')).toBeVisible();
+});

@@ -7,8 +7,9 @@ takes harvest entries. Options: an installable web app, one Flutter or React Nat
 apps. The store routes need paid developer accounts, signing keys and reviews; an iOS build needs a Mac.
 
 **Decision.** An installable web app (PWA) in TypeScript, served as static files from GitHub Pages.
-Preact renders the UI and is the only runtime dependency. The plan is drawn as SVG by our own code, the
-service worker and the IndexedDB wrapper are a few dozen lines each.
+Preact renders the UI and was the only runtime dependency until three.js joined it for the 3D view
+(ADR-004). The plan is drawn as SVG by our own code, the service worker and the IndexedDB wrapper are a
+few dozen lines each.
 
 **Consequences.**
 - No store, no signing, one code base. A new version is loaded at the next start with a network and takes

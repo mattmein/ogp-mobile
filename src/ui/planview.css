@@ -53,6 +53,10 @@
 .pv-canvas:focus-visible {
   box-shadow: inset 0 0 0 2px var(--muted);
 }
+canvas.pv-canvas:focus-visible {
+  outline: 2px solid var(--muted);
+  outline-offset: -2px;
+}
 
 /* --- surfaces ---------------------------------------------------------------------- */
 .pv-canvas :is(circle, ellipse, polygon, polyline) {

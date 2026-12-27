@@ -301,7 +301,7 @@ function ScaleBar({ scale }: { scale: number }) {
   );
 }
 
-function RoundButton(props: { label: string; icon: string; onClick: () => void }) {
+export function RoundButton(props: { label: string; icon: string; onClick: () => void }) {
   return (
     <button type="button" class="pv-button" aria-label={props.label} onClick={props.onClick}>
       <svg viewBox="0 0 24 24" aria-hidden="true">

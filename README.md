@@ -6,6 +6,8 @@ Kleine Web-App für Handy und Tablet, die Pläne von
 - **Kalender:** was in welchem Monat vorgezogen, gesät, ausgepflanzt und geerntet wird, für den
   ganzen Garten oder ein Beet.
 - **Plan:** der Garten in 2D, zum Verschieben und Zoomen. Was im gewählten Monat ansteht, ist farbig.
+  Der Schalter *2D | 3D* zeigt ihn als schlichtes Modell: mit einem Finger drehen, mit zwei Fingern
+  zoomen und verschieben. Blüte, Früchte und Herbstlaub richten sich nach dem Monat.
 - **Ernte:** Erträge für Pflanzen, Bäume und Beete eintragen. Sie stehen danach im Plan und
   erscheinen auch am Computer im Erntebericht. Gleiche Bäume sind von links nach rechts nummeriert.
 - **Gemeinsam:** mehrere Personen arbeiten auf derselben Datei in Google Drive.
@@ -53,7 +55,8 @@ Konten und steht noch aus:
   Startbildschirm eines iPhones oder iPads,
 - ob Google Drive jede Fassung sofort in seiner Versionsliste zeigt (davon hängt ab, wie gut
   gleichzeitiges Speichern erkannt wird),
-- Bedienung und Tastatur auf einem echten iPhone, iPad und Android-Gerät.
+- Bedienung und Tastatur auf einem echten iPhone, iPad und Android-Gerät,
+- wie flüssig die 3D-Ansicht auf echten Geräten läuft.
 
 Bitte zuerst mit einer **Kopie** des Plans ausprobieren.
 
@@ -124,5 +127,6 @@ Ohne diese Werte läuft die App auch, dann nur mit Dateien vom Gerät.
 ## Lizenz
 
 GPL-3.0-or-later, wie Open Garden Planner. Der Beispielgarten und die Pläne unter `tests/fixtures`
-stammen aus Open Garden Planner. Enthalten ist Preact (MIT), siehe
+stammen aus Open Garden Planner. Auch die Pflanzentabelle der
+3D-Ansicht ist daraus erzeugt. Enthalten sind Preact und three.js (beide MIT), siehe
 [public/third-party-licenses.txt](public/third-party-licenses.txt).

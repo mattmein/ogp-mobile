@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import type View3D from '../view3d/PlanView3D';
 import { ACTIVITY_KINDS, kindsByPlant, tasksForYear, tasksInMonth } from '../core/calendar';
 import { monthEnd, monthStart, todayIso } from '../core/dates';
 import { desktopSpeciesFor, entriesOf, harvestNoteText } from '../core/harvest';
@@ -20,6 +21,7 @@ import { SyncSheet } from './SyncSheet';
 import { needsAttention, statusText } from './status';
 
 type Tab = 'plan' | 'calendar' | 'harvest';
+type Dimension = '2d' | '3d';
 type Open =
   | { sheet: 'beds' | 'sync' | 'attention' }
   | {
@@ -70,6 +72,16 @@ function useSnapshot(session: PlanSession): Snapshot {
   return session.get();
 }
 
+/** The 3D view with three.js is as big as the rest of the app: it waits until it is asked for. */
+function useView3D(isWanted: boolean, onError: (error: unknown) => void) {
+  const [view, setView] = useState<{ View: typeof View3D } | null>(null);
+  useEffect(() => {
+    if (!isWanted || view) return;
+    import('../view3d/PlanView3D').then((module) => setView({ View: module.default }), onError);
+  }, [isWanted]);
+  return isWanted ? view?.View : undefined;
+}
+
 export function PlanScreen(props: {
   session: PlanSession;
   lang: Lang;
@@ -92,6 +104,11 @@ export function PlanScreen(props: {
   const [month, setMonth] = useState(thisMonth.month);
   const [chosenBed, setBed] = useState<string | null>(null);
   const [selectedId, setSelected] = useState<string | null>(null);
+  const [dimension, setDimension] = useState<Dimension>('2d');
+  const PlanView3D = useView3D(dimension === '3d', (error) => {
+    setDimension('2d');
+    onError(error);
+  });
   const [species, setSpecies] = useState<string | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
 
@@ -196,6 +213,17 @@ export function PlanScreen(props: {
     else if (snapshot.status === 'auth') props.onSignIn();
     else setOpen({ sheet: 'sync' });
   };
+  /** Both views of the plan show the same things. */
+  const picture = {
+    plan,
+    lang,
+    focusBedId: bedId,
+    highlights,
+    absent,
+    selectedId,
+    onSelect: setSelected,
+  };
+  const middleOfMonth = `${monthStart(year, month).slice(0, 8)}15`;
   const tabButton = (name: Tab) => (
     <button
       type="button"
@@ -259,15 +287,28 @@ export function PlanScreen(props: {
               </span>
             ))}
           </div>
-          <PlanView
-            plan={plan}
-            lang={lang}
-            focusBedId={bedId}
-            highlights={highlights}
-            absent={absent}
-            selectedId={selectedId}
-            onSelect={setSelected}
-          />
+          {dimension === '2d' ? (
+            <PlanView {...picture} />
+          ) : PlanView3D ? (
+            <PlanView3D {...picture} day={middleOfMonth} />
+          ) : (
+            <p class="map-wait muted" role="status">
+              {t('loading3d')}
+            </p>
+          )}
+          <div class="dimension" role="group" aria-label={t('view')}>
+            {(['2d', '3d'] as const).map((name) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={dimension === name}
+                aria-label={t(name === '2d' ? 'view2d' : 'view3d')}
+                onClick={() => setDimension(name)}
+              >
+                {name.toUpperCase()}
+              </button>
+            ))}
+          </div>
           {selectedId && (
             <InfoCard
               plan={plan}

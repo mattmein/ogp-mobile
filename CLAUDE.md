@@ -13,6 +13,7 @@ npm run build       # tsc + vite, writes dist/ and dist/sw.js
 npm run e2e         # Playwright against the built app (build first)
 node tools/icons.mjs                      # PNG icons from public/icon.svg
 python tools/desktop_golden.py <desktop>  # test fixtures from the real desktop code
+python tools/plant_looks.py <desktop>     # plant table of the 3D view, and its fixtures
 ```
 
 ## Rules that must hold
@@ -30,7 +31,8 @@ python tools/desktop_golden.py <desktop>  # test fixtures from the real desktop 
 5. Tokens stay in memory and sessionStorage. No secret in the repository, no telemetry, no other server
    than Google's.
 6. Every visible text goes into `src/i18n.ts`, in both languages (a missing key does not compile).
-7. Runtime dependency: Preact only. A new one needs an ADR in `docs/adr/`.
+7. Runtime dependencies: Preact, and three.js for `src/view3d/` only, which is loaded on demand (ADR-004).
+   Never import `src/view3d/` or `three` statically from elsewhere. A new one needs an ADR in `docs/adr/`.
 8. Work on a feature branch, end with a draft PR; never commit to `main`.
 
 ## Layout
@@ -41,5 +43,7 @@ python tools/desktop_golden.py <desktop>  # test fixtures from the real desktop 
 | `src/cloud/` | Google sign-in, picker, Drive client, sync |
 | `src/store/` | IndexedDB, and `session.ts`: one open plan with its queue; `ledger.ts`: what this device has written |
 | `src/ui/` | Preact components; `rows.ts` holds what the lists show |
+| `src/view3d/` | 3D view: `looks`/`heights` (desktop rules), `plants`/`garden` (models), `stage` (three.js) |
+| `src/data/looks.json` | written by `tools/plant_looks.py`; never edit by hand |
 | `src/sw.js` | service worker, completed by `vite.config.ts` |
 | `tests/`, `e2e/` | unit tests with desktop fixtures; browser tests |
