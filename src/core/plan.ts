@@ -192,7 +192,8 @@ export function parsePlan(source: string): PlanModel {
   }
 
   const canvas = dict(data.canvas);
-  const frost = dict(dict(data.location).frost_dates);
+  const location = dict(data.location);
+  const frost = dict(location.frost_dates);
   const version = String(data.version ?? '1.0');
   return {
     version,
@@ -200,6 +201,7 @@ export function parsePlan(source: string): PlanModel {
     canvas: { width: num(canvas.width) ?? 5000, height: num(canvas.height) ?? 3000 },
     lastFrost: text(frost.last_spring_frost) || null,
     firstFrost: text(frost.first_fall_frost) || null,
+    latitude: num(location.latitude),
     objects,
     hiddenLayers: new Set(
       (Array.isArray(data.layers) ? data.layers : [])

@@ -17,11 +17,13 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "preact": "^11.3.0"
+    "preact": "^11.3.0",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
     "@types/node": "^22.20.8",
+    "@types/three": "^0.188.0",
     "fake-indexeddb": "^6.2.9",
     "happy-dom": "^21.0.4",
     "typescript": "^7.1.2",

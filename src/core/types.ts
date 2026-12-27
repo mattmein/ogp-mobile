@@ -88,6 +88,7 @@ export interface PlanModel {
   /** Stored `MM-DD`, or null. */
   lastFrost: string | null;
   firstFrost: string | null;
+  latitude: number | null;
   /** File order: bottom to top. Groups are NOT flattened here. */
   objects: RawObject[];
   /** Ids of layers the desktop hides. */

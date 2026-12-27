@@ -33,6 +33,7 @@ export default defineConfig({
   // Relative, so the same build works under https://<user>.github.io/ogp-mobile/ and at a root.
   base: './',
   plugins: [serviceWorker()],
-  build: { target: 'es2022', sourcemap: false },
+  // The one large chunk is three.js; it is loaded only for the 3D view.
+  build: { target: 'es2022', sourcemap: false, chunkSizeWarningLimit: 700 },
   test: { include: ['tests/**/*.test.{ts,tsx}'], environment: 'node' },
 });

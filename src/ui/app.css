@@ -117,6 +117,15 @@ button:disabled { cursor: default; }
 .pane.map { display: grid; grid-template-rows: auto minmax(0, 1fr); position: relative; }
 /* After the display of `.map`, which would win otherwise. */
 .pane[hidden] { display: none; }
+/* 2D or 3D: in the corner of the picture it changes. */
+.dimension {
+  position: absolute; top: 46px; right: max(12px, env(safe-area-inset-right)); display: flex; padding: 3px;
+  border-radius: 23px; background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.dimension button { min-width: 46px; height: 40px; border-radius: 20px; font-size: .85rem; font-weight: 600; }
+.dimension button[aria-pressed='true'] { background: var(--accent); color: #fff; }
+.map-wait, .pv-broken { place-self: center; padding: 24px; text-align: center; }
 /* Always one line high, or the plan would jump from month to month. */
 .legend {
   display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 14px; overflow-x: auto;
