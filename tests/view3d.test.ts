@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { drawables } from '../src/core/geometry';
 import { parsePlan } from '../src/core/plan';
 import data from '../src/data/looks.json';
-import { buildGround, buildPlants, type Layer, spotsOf } from '../src/view3d/garden';
+import { buildGround, buildPlants, type Layer, levelsOf, spotsOf } from '../src/view3d/garden';
 import type { Look } from '../src/view3d/looks';
 import { clip } from '../src/view3d/mesh';
 import { buildPlant, FORM_NAMES } from '../src/view3d/plants';
@@ -91,6 +91,17 @@ describe('the garden', () => {
     }
     // A phone draws this with ease; a plan that needs more needs a coarser model.
     expect(trianglesOf(layer) + trianglesOf(ground)).toBeLessThan(200_000);
+  });
+
+  it('keeps surfaces that meet far enough apart to be told from afar', () => {
+    for (const name of PLANS) {
+      const flat = open(name).shapes.filter((d) => d.kind !== 'text' && d.role !== 'plant');
+      const levels = levelsOf(flat);
+      expect(Math.max(...levels.values()), name).toBeLessThan(13);
+    }
+    const circle = (id: string, x: number) => ({ ...open('balcony.ogp').shapes[0], id, kind: 'circle', center: { x, y: 0 }, radius: 10 });
+    const row = [circle('a', 0), circle('b', 15), circle('c', 60)] as Parameters<typeof levelsOf>[0];
+    expect([...levelsOf(row).values()]).toEqual([1, 2, 1]);
   });
 
   it('shows one bed alone, leaves out what is not there and marks what is due', () => {

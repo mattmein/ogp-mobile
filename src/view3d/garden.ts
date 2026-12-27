@@ -13,7 +13,7 @@ import {
   Quaternion,
   Vector3,
 } from 'three';
-import type { Drawable, Point } from '../core/geometry';
+import { type Bounds, boundsOf, type Drawable, type Point } from '../core/geometry';
 import type { ActivityKind, IsoDate, PlanModel, RawObject } from '../core/types';
 import { heightOf, plantHeight, surfaceOf } from './heights';
 import { lookOf, seasonOf } from './looks';
@@ -252,6 +252,20 @@ function furniture(m: Mesh, d: Drawable, ring: Point[], top: number, color: Colo
 
 // --- the ground --------------------------------------------------------------------------
 
+/**
+ * Surfaces lie on top of one another in the order of the plan, but only where they meet: with a
+ * level for each of them they would be too thin to be told apart from afar, and flicker.
+ */
+export function levelsOf(surfaces: Drawable[]): Map<string, number> {
+  const laid: { box: Bounds; level: number }[] = [];
+  for (const d of surfaces) {
+    const box = boundsOf([d]);
+    const below = laid.filter(({ box: b }) => b.minX < box.maxX && b.maxX > box.minX && b.minY < box.maxY && b.maxY > box.minY);
+    laid.push({ box, level: 1 + Math.max(0, ...below.map(({ level }) => level)) });
+  }
+  return new Map(surfaces.map((d, i) => [d.id, laid[i]?.level ?? 1]));
+}
+
 /** What does not change with the months. Beds are meshes of their own, so they can be hit. */
 export function buildGround(plan: PlanModel, shapes: Drawable[], day: IsoDate): Layer {
   const out = layer();
@@ -259,16 +273,15 @@ export function buildGround(plan: PlanModel, shapes: Drawable[], day: IsoDate): 
   const m = new Mesh();
   const { width, height } = plan.canvas;
   m.prism([{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }], -14, 0, shade(COLORS.ground, 0.92), COLORS.ground);
-  const step = Math.min(0.3, FLOOR / shapes.filter((d) => d.role !== 'plant').length);
-  let floor = 0;
+  const levels = levelsOf(shapes.filter((d) => d.kind !== 'text' && d.role !== 'plant' && !heightOf(raws.get(d.id) ?? {}, day)));
+  const step = Math.min(0.6, FLOOR / Math.max(1, ...levels.values()));
   for (const d of shapes) {
     if (d.kind === 'text' || d.role === 'plant') continue;
     const raw = raws.get(d.id) ?? {};
     const top = heightOf(raw, day) ?? 0;
     const style = typeof raw.path_fence_style === 'string' ? raw.path_fence_style : '';
     const metadata = raw.metadata ?? {};
-    // Surfaces lie on top of one another in the order of the plan.
-    if (!top) floor += step;
+    const floor = (levels.get(d.id) ?? 1) * step;
     if (d.kind === 'polyline') {
       if (d.objectType === 'ROOF_RIDGE' || d.objectType === 'STRING_LIGHTS') continue;
       if (d.category === 'hedge') hedge(m, d.points, Math.max(d.strokeWidth, 50), top || 150);
