@@ -4,7 +4,7 @@ import {
   ACTIVITY_KINDS,
   hasFrostDates,
   kindsByPlant,
-  plantsWithoutCalendar,
+  lacksFrost,
   tasksBetween,
   tasksForYear,
   tasksInMonth,
@@ -67,7 +67,7 @@ const task = (start: string, end: string, kind: ActivityKind = 'harvest'): Task 
 
 describe('against the desktop', () => {
   it('has something to compare', () => {
-    expect(cases).toHaveLength(18 * 3);
+    expect(cases).toHaveLength(20 * 3);
     expect(goldenRows('allotment', 2027).length).toBeGreaterThan(30);
   });
 
@@ -197,17 +197,17 @@ describe('for the screen', () => {
     expect(tasksInMonth(tasks, 2027, 4)).toEqual([]);
   });
 
-  it('names the species that have no window', () => {
+  it('knows whose dates need a frost day the plan does not have', () => {
+    const window = { harvest_start: 1, harvest_end: 2 };
     const model = plan([
-      { species: { common_name: 'Apple' } },
-      { species: { common_name: 'Apple' }, bed: 'bed' },
-      { species: { harvest_start: 1 } }, // half a window is none
-      { species: { harvest_start: 1, harvest_end: 2 }, bed: 'bed' },
-      { species: { common_name: 'Kale', indoor_sow_start: -4, transplant_start: 0 } },
-      { species: { common_name: '' } },
+      { species: { common_name: 'Apple', anchor: 'first_frost' } }, // no window at all
+      { species: { anchor: 'first_frost', harvest_start: 1 } }, // half a window is none
+      { species: window },
+      { species: { ...window, anchor: 'first_frost' } },
+      { species: { ...window, anchor: 'first_frost', harvest_periods: [] } }, // needs no frost
+      { species: { common_name: 'Kale', anchor: 'first_frost', indoor_sow_start: -4, transplant_start: 0 } },
     ]);
-    expect(plantsWithoutCalendar(model).map((p) => p.id)).toEqual(['p0', 'p5']);
-    expect(plantsWithoutCalendar(model, 'bed').map((p) => p.id)).toEqual(['p1']);
+    expect(model.plants.filter((p) => lacksFrost(model, p)).map((p) => p.id)).toEqual(['p3', 'p5']);
   });
 
   it('tells each plant what its species needs', () => {

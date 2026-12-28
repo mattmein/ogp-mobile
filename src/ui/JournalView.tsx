@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
+import type { Area } from '../core/areas';
 import { strictIsoDate } from '../core/plan';
 import type { Lang, PlanModel } from '../core/types';
 import { formatDate, type T } from '../i18n';
@@ -6,11 +7,11 @@ import { troubleText } from './details';
 import { UiIcon } from './icons';
 import { type NoteRow, type TroubleRow, troubleRows } from './journal';
 
-/** Pests, diseases and notes of the garden or of one bed. */
+/** Pests, diseases and notes of the garden or a part of it. */
 export function JournalView(props: {
   plan: PlanModel;
   notes: NoteRow[];
-  bedId: string | null;
+  area: Area;
   canEnter: boolean;
   lang: Lang;
   t: T;
@@ -18,8 +19,8 @@ export function JournalView(props: {
   onTrouble: (row: TroubleRow) => void;
   onNote: (row: NoteRow) => void;
 }) {
-  const { plan, notes, bedId, canEnter, lang, t } = props;
-  const troubles = useMemo(() => troubleRows(plan, lang, bedId), [plan, lang, bedId]);
+  const { plan, notes, area, canEnter, lang, t } = props;
+  const troubles = useMemo(() => troubleRows(plan, lang, area), [plan, lang, area]);
   const [all, setAll] = useState(false);
   const open = troubles.filter(({ entry }) => !entry.resolved);
   const over = troubles.length - open.length;
@@ -40,7 +41,7 @@ export function JournalView(props: {
     </div>
   );
   return (
-    <div class="list">
+    <div class="list board">
       <section class="activity">
         {head(t('troubles'), 'trouble')}
         {open.length === 0 && <p class="muted none">{t('noTroubles')}</p>}

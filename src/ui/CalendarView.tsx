@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
-import { hasFrostDates, plantsWithoutCalendar, tasksInMonth } from '../core/calendar';
+import { type Area, isIn } from '../core/areas';
+import { hasFrostDates, lacksFrost, tasksInMonth } from '../core/calendar';
 import { speciesLabel } from '../core/names';
 import type { ActivityKind, IsoDate, Lang, OwnTask, PlanModel, Task, WorkKind } from '../core/types';
 import { activityNames, formatDate, formatMonth, formatRange, monthName, type T } from '../i18n';
@@ -12,69 +13,64 @@ import type { Month } from './timeline';
 /** In spring many a window closes on the same day: the month itself must stay in sight. */
 const LATE_ROWS = 3;
 
-/** Which plants have no dates, and why. */
-export function CalendarNotes(props: { plan: PlanModel; bedId: string | null; lang: Lang; t: T }) {
-  const { plan, bedId, lang, t } = props;
-  const undated = useMemo(() => {
-    const frostOf = { last_frost: plan.lastFrost, first_frost: plan.firstFrost };
-    const labels = [
-      ...plantsWithoutCalendar(plan, bedId),
-      // Counted from a frost date the plan does not have.
-      ...plan.plants.filter(
-        (p) => (!bedId || p.bedId === bedId) && p.calendar && !frostOf[p.calendar.anchor],
-      ),
-    ].map((plant) => speciesLabel(plant, lang));
-    return [...new Set(labels)].filter(Boolean).sort((a, b) => a.localeCompare(b, lang));
-  }, [plan, bedId, lang]);
+/** Dates that are counted from the frost need one in the plan. */
+export function FrostNote(props: { plan: PlanModel; area: Area; lang: Lang; t: T }) {
+  const { plan, area, lang, t } = props;
+  const names = useMemo(() => {
+    const undated = plan.plants.filter((plant) => isIn(area, plant) && lacksFrost(plan, plant));
+    return [...new Set(undated.map((plant) => speciesLabel(plant, lang)))].sort((a, b) => a.localeCompare(b, lang));
+  }, [plan, area, lang]);
+  if (!names.length) return null;
   if (!hasFrostDates(plan)) return <p class="note">{t('noFrost')}</p>;
-  if (!undated.length) return null;
-  return <p class="note quiet">{t('noCalendar', { names: undated.join(', ') })}</p>;
+  return <p class="note quiet">{t('noFrostFor', { names: names.join(', ') })}</p>;
 }
 
 /** The work of one month as a list, to be ticked off. */
 export function CalendarView(props: {
   plan: PlanModel;
-  /** Tasks of all years to choose from, already narrowed to the bed. */
+  /** The dates of all years to choose from, already narrowed to the area. */
   tasks: Task[];
   shown: Month;
   today: IsoDate;
-  bedId: string | null;
+  area: Area;
   ticks: Ticks;
   lang: Lang;
   t: T;
-  onShowSpecies: (speciesKey: string) => void;
+  onShow: (task: Task) => void;
   onAdd: () => void;
   onOwnTask: (task: OwnTask) => void;
 }) {
-  const { plan, tasks, shown, today, bedId, ticks, lang, t, onShowSpecies } = props;
+  const { plan, tasks, shown, today, area, ticks, lang, t } = props;
   const { year, month } = shown;
   const { late, own, work } = useMemo(
-    () => monthTasks(plan, tasksInMonth(tasks, year, month), { year, month }, today, bedId, ticks),
-    [plan, tasks, year, month, today, bedId, ticks],
+    () => monthTasks(plan, tasksInMonth(tasks, year, month), { year, month }, today, area, ticks),
+    [plan, tasks, year, month, today, area, ticks],
   );
-  const sections = useMemo(() => calendarSections(plan, work, lang, bedId), [plan, work, bedId, lang]);
+  const sections = useMemo(() => calendarSections(plan, work, lang, area), [plan, work, area, lang]);
   const [allLate, setAllLate] = useState(false);
   const lateWork = allLate || late.work.length <= LATE_ROWS + 1 ? late.work : late.work.slice(0, LATE_ROWS);
   const hidden = late.work.length - lateWork.length;
 
   const monthEnd = `${year}-${String(month).padStart(2, '0')}-31`;
   const next = tasks
-    .filter((task) => task.start > monthEnd)
+    .filter((task) => task.start > monthEnd && task.kind !== 'bloom')
     .sort((a, b) => a.start.localeCompare(b.start))[0];
 
   const ownRows = (list: OwnTask[]) =>
-    list.map((task) => <OwnTaskRow key={task.id} {...{ plan, task, bedId, ticks, lang, t }} onOpen={props.onOwnTask} />);
+    list.map((task) => <OwnTaskRow key={task.id} {...{ plan, task, area, ticks, lang, t }} onOpen={props.onOwnTask} />);
   const workRow = (row: CalendarRow, kind: ActivityKind, isLate = false) => (
     <TaskRow
-      key={row.id}
-      {...{ id: row.id, title: row.label, ticks, lang, t }}
+      key={row.task.id}
+      {...{ id: row.task.id, canTick: kind !== 'bloom', title: row.label, ticks, lang, t }}
       name={`${row.label}: ${activityNames[lang][kind]}`}
       hint={t('showInPlan')}
-      onOpen={row.count ? () => onShowSpecies(row.speciesKey) : null}
+      onOpen={row.count ? () => props.onShow(row.task) : null}
       side={
         <>
           <span class="row-date">
-            {isLate ? t('until', { date: formatDate(row.end, lang) }) : formatRange(row.start, row.end, lang)}
+            {isLate
+              ? t('until', { date: formatDate(row.task.end, lang) })
+              : formatRange(row.task.start, row.task.end, lang)}
           </span>
           {row.count > 1 && <span class="row-sub">{t('plants', { n: row.count })}</span>}
         </>
@@ -99,9 +95,10 @@ export function CalendarView(props: {
     </h3>
   );
 
-  const isEmpty = !sections.length && !own.length && !late.own.length && !late.work.length;
+  const hasWork =
+    own.length + late.own.length + late.work.length > 0 || sections.some(({ kind }) => kind !== 'bloom');
   return (
-    <div class="list">
+    <div class="list flow">
       <div class="list-head">
         <h2 class="month-title">{formatMonth(year, month, lang)}</h2>
         {ticks.set && (
@@ -110,7 +107,7 @@ export function CalendarView(props: {
           </button>
         )}
       </div>
-      {!hasFrostDates(plan) && <CalendarNotes {...{ plan, bedId, lang, t }} />}
+      <FrostNote {...{ plan, area, lang, t }} />
       {late.own.length + late.work.length > 0 && (
         <section class="activity">
           <h3>
@@ -121,7 +118,7 @@ export function CalendarView(props: {
           </h3>
           <ul>
             {ownRows(late.own)}
-            {lateWork.map((task) => workRow(calendarRow(plan, task, lang, bedId), task.kind, true))}
+            {lateWork.map((task) => workRow(calendarRow(plan, task, lang, area), task.kind, true))}
           </ul>
           {hidden > 0 && (
             <button type="button" class="text-button" onClick={() => setAllLate(true)}>
@@ -136,26 +133,27 @@ export function CalendarView(props: {
           <ul>{ownRows(own)}</ul>
         </section>
       )}
-      {sections.map(({ kind, rows }) => (
-        <section key={kind} class="activity">
-          {heading(kind)}
-          <ul>{rows.map((row) => workRow(row, kind))}</ul>
-        </section>
-      ))}
-      {isEmpty && hasFrostDates(plan) && (
+      {!hasWork && (
         <div class="empty">
           <p>{t('nothingIn', { month: monthName(month, lang) })}</p>
-          {next && (
+          {next ? (
             <p class="muted">
               {t('nextUp', {
                 what: activityNames[lang][next.kind],
                 when: formatRange(next.start, next.end, lang),
               })}
             </p>
+          ) : (
+            !tasks.length && <p class="muted">{t('noTimes')}</p>
           )}
         </div>
       )}
-      {hasFrostDates(plan) && <CalendarNotes {...{ plan, bedId, lang, t }} />}
+      {sections.map(({ kind, rows }) => (
+        <section key={kind} class="activity">
+          {heading(kind)}
+          <ul>{rows.map((row) => workRow(row, kind))}</ul>
+        </section>
+      ))}
     </div>
   );
 }

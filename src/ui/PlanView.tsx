@@ -1,10 +1,11 @@
 /** The plan as a calm picture: read only, with pan, zoom and one selectable thing at a time. */
 import type { VNode } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { type Area, membersOf } from '../core/areas';
 import {
   type Bounds,
   boundsOf,
-  boundsOfBed,
+  boundsOfArea,
   type Drawable,
   drawables,
   hitTest,
@@ -14,14 +15,15 @@ import {
 import { bedLabel, plantLabel } from '../core/names';
 import type { ActivityKind, Lang, PlanModel } from '../core/types';
 import { translator } from '../i18n';
+import { areaLabel } from './AreaPicker';
 import { clampView, fitTo, panBy, type Size, toContent, useGestures, type View } from './gestures';
 import './planview.css';
 
 export interface PlanViewProps {
   plan: PlanModel;
   lang: Lang;
-  /** Show and fit this bed, dim everything else; null = whole garden. */
-  focusBedId: string | null;
+  /** Show and fit this, dim everything else. */
+  area: Area;
   /** Plants with something to do in the shown month → colour class. */
   highlights: Map<string, ActivityKind[]>;
   /** Plants not in the ground in the shown month: drawn as a faint outline. */
@@ -336,7 +338,7 @@ export function RoundButton(props: { label: string; icon: string; onClick: () =>
 
 export function PlanView(props: PlanViewProps & PinProps) {
   const { pins, onPin, onPlace } = props;
-  const { plan, lang, focusBedId, highlights, absent, selectedId, onSelect } = props;
+  const { plan, lang, area, highlights, absent, selectedId, onSelect } = props;
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<SVGSVGElement>(null);
   const scene = useRef<SVGGElement>(null);
@@ -349,19 +351,19 @@ export function PlanView(props: PlanViewProps & PinProps) {
 
   const all = useMemo(() => drawables(plan), [plan]);
   const { back, front } = useMemo(() => {
-    if (!focusBedId) return { back: [], front: all };
-    const members = new Set([focusBedId, ...(plan.bedById.get(focusBedId)?.plantIds ?? [])]);
+    if (!area) return { back: [], front: all };
+    const members = new Set(membersOf(plan, area));
     return {
       back: all.filter((d) => !members.has(d.id)),
       front: all.filter((d) => members.has(d.id)),
     };
-  }, [all, plan, focusBedId]);
+  }, [all, plan, area]);
   const { whole, target } = useMemo(() => {
     const sheet = { minX: 0, minY: 0, maxX: plan.canvas.width, maxY: plan.canvas.height };
     const garden = boundsOf(all) ?? sheet;
-    const bed = focusBedId ? boundsOfBed(all, plan, focusBedId) : null;
-    return { whole: flip(garden), target: flip(bed ?? garden) };
-  }, [all, plan, focusBedId]);
+    const part = area ? boundsOfArea(all, plan, area) : null;
+    return { whole: flip(garden), target: flip(part ?? garden) };
+  }, [all, plan, area]);
 
   const frame = (size: Size) => {
     const { scale: home } = fitTo(whole, size, PADDING, MAX_FIT);
@@ -387,7 +389,7 @@ export function PlanView(props: PlanViewProps & PinProps) {
       if (!view) return;
       const p = toContent(view, at);
       const canAim = (d: Drawable) =>
-        focusBedId !== null ||
+        area !== null ||
         isMouse ||
         !plan.plantById.get(d.id)?.bedId ||
         radiusOf(d) * view.scale >= AIMABLE;
@@ -406,12 +408,12 @@ export function PlanView(props: PlanViewProps & PinProps) {
   useLayoutEffect(() => {
     if (!root.current) return;
     const isFirst = lastFocus.current === undefined;
-    const isNewFocus = lastFocus.current !== focusBedId;
-    lastFocus.current = focusBedId;
+    const isNewFocus = lastFocus.current !== area;
+    lastFocus.current = area;
     frame({ width: root.current.clientWidth, height: root.current.clientHeight });
     // The same plan after a sync must not take the view out of the user's hands.
     if (isNewFocus || isFitted.current) fit(!isFirst);
-  }, [focusBedId, targetKey]);
+  }, [area, targetKey]);
 
   const resized = useRef(() => {});
   resized.current = () => {
@@ -439,11 +441,11 @@ export function PlanView(props: PlanViewProps & PinProps) {
     return (
       <>
         {back.map((d, i) => draw(d, i, look))}
-        {focusBedId && <rect class="pv-veil" x="-1e5" y="-1e5" width="2e5" height="2e5" />}
+        {area && <rect class="pv-veil" x="-1e5" y="-1e5" width="2e5" height="2e5" />}
         {front.map((d, i) => draw(d, i, look))}
       </>
     );
-  }, [back, front, focusBedId, highlights, absent, roughScale]);
+  }, [back, front, area, highlights, absent, roughScale]);
   const labels = useMemo(
     () =>
       layoutLabels({ plan, lang, highlights, selectedId, shown: front, scale }).map((label, i) => (
@@ -454,8 +456,7 @@ export function PlanView(props: PlanViewProps & PinProps) {
   const selected = front.find((d) => d.id && d.id === selectedId);
 
   const t = translator(lang);
-  const bed = focusBedId ? plan.bedById.get(focusBedId) : undefined;
-  const name = bed ? `${t('gardenPlan')}: ${bedLabel(bed, lang)}` : t('gardenPlan');
+  const name = area ? `${t('gardenPlan')}: ${areaLabel(plan, area, lang)}` : t('gardenPlan');
   return (
     <div class="pv" ref={root}>
       <svg

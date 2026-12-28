@@ -34,6 +34,19 @@ export function plantLabel(plant: Plant, lang: Lang): string {
   return plant.number ? `${name} ${plant.number}` : name;
 }
 
+/**
+ * Some plants of one species, as the desktop names them: "Apfelbaum (Boskoop, Elstar)" when each
+ * has a variety. A single one without goes by its own name or number.
+ */
+export function plantsLabel(plants: [Plant, ...Plant[]], lang: Lang): string {
+  const [first] = plants;
+  const name = speciesLabel(first, lang);
+  const varieties = [...new Set(plants.map(({ variety }) => variety))].sort();
+  if (varieties.includes('')) return plants.length > 1 ? name : plantLabel(first, lang);
+  const isSaid = varieties.length === 1 && name.toLowerCase().includes(varieties.join().toLowerCase());
+  return isSaid ? name : `${name} (${varieties.join(', ')})`;
+}
+
 export function bedLabel(bed: Bed, lang: Lang): string {
   const own = bed.name.trim();
   const english = typeLabel(bed.objectType, 'en');

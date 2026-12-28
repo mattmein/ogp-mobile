@@ -1,9 +1,10 @@
 import type { CSSProperties } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
+import type { Area } from '../core/areas';
 import { ACTIVITY_KINDS } from '../core/calendar';
 import type { IsoDate, Lang, PlanModel, Task } from '../core/types';
 import { activityNames, formatDate, formatRange, type T } from '../i18n';
-import { CalendarNotes } from './CalendarView';
+import { FrostNote } from './CalendarView';
 import { ActivityIcon, UiIcon } from './icons';
 import { calendarRow } from './rows';
 import { Sheet } from './Sheet';
@@ -17,23 +18,23 @@ const at = (position: number): CSSProperties => ({ '--at': position });
 /** The desktop's bar chart: a row per species, the months to swipe through, no cut at New Year. */
 export function YearView(props: {
   plan: PlanModel;
-  /** Tasks of all these years, already narrowed to the bed. */
+  /** The dates of all these years, already narrowed to the area. */
   tasks: Task[];
   years: number[];
   shown: Month;
   thisMonth: Month;
   today: IsoDate;
   place: Place;
-  bedId: string | null;
+  area: Area;
   ticks: Ticks;
   lang: Lang;
   t: T;
   onPickMonth: (month: Month) => void;
   onShowTask: (task: Task) => void;
 }) {
-  const { plan, tasks, years, bedId, lang, t } = props;
+  const { plan, tasks, years, area, lang, t } = props;
   const { ref, onScroll, origin, at: edge } = useTimeScroll(years, props.shown, props.place);
-  const rows = useMemo(() => barRows(plan, tasks, lang), [plan, tasks, lang]);
+  const rows = useMemo(() => barRows(plan, tasks, lang, area), [plan, tasks, lang, area]);
   const kinds = ACTIVITY_KINDS.filter((kind) => tasks.some((task) => task.kind === kind));
   const [open, setOpen] = useState<{ row: BarRow; from: number } | null>(null);
 
@@ -98,7 +99,7 @@ export function YearView(props: {
           <i class="rule today" style={at(positionOf(props.today) - origin)} aria-hidden="true" />
           <ul>
             {rows.map((row) => (
-              <li key={row.speciesKey}>
+              <li key={row.key}>
                 <button type="button" class="bars" onClick={() => setOpen({ row, from: edge.current })}>
                   <span class="bars-name">{row.label}</span>
                   <span class="lanes" style={{ '--lanes': row.lanes } as CSSProperties}>
@@ -127,14 +128,15 @@ export function YearView(props: {
           </ul>
         </div>
         <div class="list chart-notes">
-          <CalendarNotes plan={plan} bedId={bedId} lang={lang} t={t} />
+          <FrostNote plan={plan} area={area} lang={lang} t={t} />
+          {!tasks.length && <p class="empty muted">{t('noTimes')}</p>}
         </div>
       </TimeScroller>
       {open && (
         <Sheet title={open.row.label} closeLabel={t('close')} onClose={() => setOpen(null)}>
           <ul class="when">
             {openTasks().map((task) => {
-              const { label, count, places, others } = calendarRow(plan, task, lang, bedId);
+              const { label, count, places, others } = calendarRow(plan, task, lang, area);
               const title = activityNames[lang][task.kind];
               const show = () => {
                 setOpen(null);
@@ -143,7 +145,7 @@ export function YearView(props: {
               return (
                 <TaskRow
                   key={task.id}
-                  {...{ id: task.id, title, ticks: props.ticks, lang, t }}
+                  {...{ id: task.id, canTick: task.kind !== 'bloom', title, ticks: props.ticks, lang, t }}
                   name={`${label}: ${title}`}
                   hint={t('showInPlan')}
                   onOpen={count ? show : null}

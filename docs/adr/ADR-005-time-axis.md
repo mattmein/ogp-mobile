@@ -16,7 +16,9 @@ and the head of the bar chart, are the same component (`TimeAxis.tsx`).
 - *The chart* ("Monat | Jahr" in the calendar) has a row per species like the desktop's. It shows all kinds
   of work at once and does not cut a bar at New Year. Kinds that would cover each other get a lane of their
   own. A tap on a row lists the exact dates, a tap on a date shows the plants in the plan.
-- *On its side* a phone shows the chart alone, over the whole width.
+- *One thing at a time, on every screen.* Plan, calendar, harvest and journal are tabs on a tablet as well,
+  each over the whole width (owner's request; the lists used to stand beside the plan there). Lists get as
+  many columns as there is room for. From 840 px on the tabs stand in the top line.
 - *Every bar carries the icon of its work.* Measured, the pastel tones alone are too close to each other:
   planting out and harvest are nearly the same for people with red-green blindness.
 

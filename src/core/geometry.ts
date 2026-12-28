@@ -2,6 +2,7 @@
  * What the plan view draws, in scene centimetres with Y pointing UP, already turned and
  * moved the way Qt does it on the desktop. Pure: no DOM, no screen pixels.
  */
+import { membersOf } from './areas';
 import { ownFill, ownLine, type Paint } from './colors';
 import { isDict } from './plan';
 import type { PlanModel, RawObject } from './types';
@@ -445,13 +446,13 @@ export function boundsOf(shapes: readonly Shape[]): Bounds | null {
   return shapes.length ? boxAround(shapes.flatMap(outline)) : null;
 }
 
-/** A bed's outline together with its plants. */
-export function boundsOfBed(
+/** The box around everything in an area; for a bed its outline together with its plants. */
+export function boundsOfArea(
   all: readonly Drawable[],
   plan: PlanModel,
-  bedId: string,
+  area: string,
 ): Bounds | null {
-  const members = new Set([bedId, ...(plan.bedById.get(bedId)?.plantIds ?? [])]);
+  const members = new Set(membersOf(plan, area));
   return boundsOf(all.filter((d) => members.has(d.id)));
 }
 

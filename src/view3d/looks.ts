@@ -2,8 +2,9 @@
  * What a plant looks like: the desktop's tables (`src/data/looks.json`, written by
  * `tools/plant_looks.py`) and its rules for finding the right row and the season.
  */
-import { addDays, isoYear, parseFrost } from '../core/dates';
-import type { IsoDate, Plant, PlanModel, RawObject } from '../core/types';
+import { addDays, isoYear, monthStart, parseFrost } from '../core/dates';
+import { timesBetween } from '../core/seasons';
+import type { IsoDate, Period, Plant, PlanModel, RawObject } from '../core/types';
 import data from '../data/looks.json';
 
 export interface Flower {
@@ -164,9 +165,38 @@ function frostRamp(plan: PlanModel, day: IsoDate): number {
   return smooth(0, 10, since + 0.5) * smooth(0, 10, until + 0.5);
 }
 
+/** Own bloom periods: each opens and fades, over a third of its length at most. */
+function periodBloom(periods: Period[], day: IsoDate): number {
+  const [now] = timesBetween(periods, day, day);
+  if (!now) return 0;
+  const ramp = Math.min(10, (daysBetween(now.start, now.end) + 1) / 3);
+  const blooms = (other: IsoDate) => timesBetween(periods, other, other).length > 0;
+  // Periods that meet are one bloom.
+  const opened = blooms(addDays(now.start, -1)) ? 1 : smooth(0, ramp, daysBetween(now.start, day) + 0.5);
+  const closing = blooms(addDays(now.end, 1)) ? 1 : smooth(0, ramp, daysBetween(day, now.end) + 0.5);
+  return opened * closing;
+}
+
+/** How far the leaves are out that wait for an own bloom in spring; 1 when nothing holds them. */
+function unfoldedAfter(periods: Period[], day: IsoDate, isSouth: boolean): number {
+  const first = isSouth ? 7 : 1;
+  const year = Number(day.slice(5, 7)) >= first ? isoYear(day) : isoYear(day) - 1;
+  const begins = monthStart(year, first);
+  const spring = timesBetween(periods, begins, addDays(begins, 182)).find(({ start }) => start >= begins);
+  if (!spring || day > spring.end) return 1;
+  return smooth(0.75, 1, daysBetween(spring.start, day) / Math.max(daysBetween(spring.start, spring.end), 1));
+}
+
 const RIPENS_FROM = 0.55;
 
+const ripeBy = (day: IsoDate, start: IsoDate, end: IsoDate): number =>
+  RIPENS_FROM + ((1 - RIPENS_FROM) * daysBetween(start, day)) / Math.max(daysBetween(start, end), 1);
+
 function ripeness(look: Look, plant: Plant, plan: PlanModel, day: IsoDate, month: number): number {
+  if (plant.harvest) {
+    const [now] = timesBetween(plant.harvest, day, day);
+    return now ? ripeBy(day, now.start, now.end) : 0;
+  }
   const own = plant.calendar;
   const isOwn = own !== null && own.harvest_start !== null && own.harvest_end !== null;
   const fromFirst = own?.anchor === 'first_frost';
@@ -185,8 +215,7 @@ function ripeness(look: Look, plant: Plant, plan: PlanModel, day: IsoDate, month
       if (!base) continue;
       const [start, end] = [addDays(base, from * 7), addDays(base, to * 7)];
       if (day < start || day > end) continue;
-      const share = daysBetween(start, day) / Math.max(daysBetween(start, end), 1);
-      return RIPENS_FROM + (1 - RIPENS_FROM) * share;
+      return ripeBy(day, start, end);
     }
     return 0;
   }
@@ -214,7 +243,9 @@ export function seasonOf(look: Look, plant: Plant, plan: PlanModel, day: IsoDate
     else leaves = 1 - smooth(285, 334, dayOfYear);
     if (month >= 9 && month <= 11) autumn = smooth(258, 295, dayOfYear);
     // Blossom first, leaves later: a cherry in April is white and not green.
-    if (look.early && look.bloom) {
+    if (look.early && plant.bloom) {
+      leaves = Math.min(leaves, look.early + (1 - look.early) * unfoldedAfter(plant.bloom, day, isSouth));
+    } else if (look.early && look.bloom) {
       const at = look.bloom.indexOf(month);
       const progress = (at + (dayOfMonth - 1) / 30) / look.bloom.length;
       const unfolded = at < 0 ? 0 : smooth(0.75, 1, progress);
@@ -225,5 +256,6 @@ export function seasonOf(look: Look, plant: Plant, plan: PlanModel, day: IsoDate
   }
   let bloom = look.bloom ? monthWeight(look.bloom, month, dayOfMonth, 10) : 0;
   if (!look.hardy) bloom = Math.min(bloom, frostRamp(plan, day));
+  if (plant.bloom) bloom = periodBloom(plant.bloom, day);
   return { leaves, autumn, bloom, ripe: ripeness(look, plant, plan, day, month) };
 }

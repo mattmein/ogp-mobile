@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
+import { type Area, ORCHARD } from '../core/areas';
 import { formatQuantity, unitLabel } from '../core/harvest';
 import type { HarvestEntry, IsoDate, Lang, PlanModel } from '../core/types';
 import { formatDate, type T } from '../i18n';
@@ -45,7 +46,7 @@ export function Entries(props: {
 
 export function HarvestView(props: {
   plan: PlanModel;
-  bedId: string | null;
+  area: Area;
   year: number;
   today: IsoDate;
   canEnter: boolean;
@@ -54,8 +55,8 @@ export function HarvestView(props: {
   onAdd: (row: HarvestRow, place: string) => void;
   onEdit: (row: HarvestRow, place: string, targetId: string, entry: HarvestEntry) => void;
 }) {
-  const { plan, bedId, year, today, lang, t, onAdd, onEdit } = props;
-  const groups = useMemo(() => harvestGroups(plan, lang, bedId, today), [plan, lang, bedId, today]);
+  const { plan, area, year, today, lang, t, onAdd, onEdit } = props;
+  const groups = useMemo(() => harvestGroups(plan, lang, area, today), [plan, lang, area, today]);
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const hidden = groups
@@ -63,20 +64,24 @@ export function HarvestView(props: {
     .filter((row) => !row.edible && !row.entries.length).length;
 
   return (
-    <div class="list">
+    <div class="list board">
       {groups.map((group) => {
         const rows = group.rows.filter((row) => all || row.edible || row.entries.length);
-        const title = group.gone ? t('removedPlant') : (group.title ?? t('noBed'));
+        const title = group.gone
+          ? t('removedPlant')
+          : (group.title ?? t(group.area === ORCHARD ? 'orchard' : 'noBed'));
         const place = group.gone ? title : (group.title ?? '');
         if (!rows.length) return null;
         return (
-          <section key={group.gone ? 'gone' : (group.bedId ?? 'loose')} class="activity">
-            {!bedId && <h3>{title}</h3>}
+          <section key={group.gone ? 'gone' : (group.area ?? 'loose')} class="activity">
+            {!area && <h3>{title}</h3>}
             <ul>
               {rows.map((row) => {
                 const label = row.isBed ? t('wholeBed') : row.label;
                 const isOpen = open === row.key;
                 const total = totalsText(row, year, lang);
+                const count = row.targetIds.length > 1 ? t('plants', { n: row.targetIds.length }) : '';
+                const about = [row.varieties, total ? t('yearTotal', { year, total }) : count];
                 return (
                   <li key={row.key}>
                     <div class="row split">
@@ -92,13 +97,7 @@ export function HarvestView(props: {
                             {label}
                             {row.inSeason && <span class="pill act-harvest">{t('inSeason')}</span>}
                           </span>
-                          {(total || row.targetIds.length > 1) && (
-                            <span class="row-sub">
-                              {total
-                                ? t('yearTotal', { year, total })
-                                : t('plants', { n: row.targetIds.length })}
-                            </span>
-                          )}
+                          <span class="row-sub">{about.filter(Boolean).join(' · ')}</span>
                         </span>
                         {row.entries.length > 0 && (
                           <span class="row-sub count">

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   boundsOf,
-  boundsOfBed,
+  boundsOfArea,
   type Drawable,
   drawables,
   hitTest,
@@ -179,11 +179,11 @@ describe('bounds', () => {
   it('takes a bed together with its plants', () => {
     const plan = open('edge-cases');
     const all = drawables(plan);
-    const box = boundsOfBed(all, plan, id(1));
+    const box = boundsOfArea(all, plan, id(1));
     // The turned triangle's lowest corner, and the basil that hangs over its right side.
     expect(box?.minY).toBeCloseTo(46, 1);
     expect(box?.maxX).toBeCloseTo(419.78, 1);
-    expect(boundsOfBed(all, plan, 'gone')).toBeNull();
+    expect(boundsOfArea(all, plan, 'gone')).toBeNull();
   });
 });
 

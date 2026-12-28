@@ -6,6 +6,11 @@ Kleine Web-App für Handy und Tablet, die Pläne von
 - **Kalender:** was in welchem Monat vorgezogen, gesät, ausgepflanzt und geerntet wird, für den
   ganzen Garten oder ein Beet. *Monat* ist eine Liste, *Jahr* zeigt eine Zeile je Pflanzenart mit Balken.
   Die Monate wischt man zur Seite, auch über Neujahr hinaus; *Heute* führt zurück.
+- **Blüte und Ernte:** Hat eine Pflanze am Computer eigene Zeiträume dafür, stehen sie im Kalender, auch
+  mehrere Ernten im Jahr und je Sorte. Ernten lassen sich abhaken, die Blüte ist nur ein Hinweis. Was keine
+  Termine hat, fehlt im Kalender.
+- **Obst & Nüsse:** Bäume und Sträucher mit Früchten oder Nüssen, die in keinem Beet stehen, lassen sich
+  oben links zusammen auswählen wie ein Beet.
 - **Aufgaben:** im Kalender abhaken, was erledigt ist, und mit *+* eigene Aufgaben eintragen, mit oder ohne
   Datum und Beet. Der aktuelle Monat beginnt mit dem, was überfällig ist. Haken und Aufgaben stehen auch am
   Computer, und umgekehrt.
@@ -48,6 +53,8 @@ nachsehen, ob gleichzeitig jemand anderes gespeichert hat. Sie holt das beim nä
 - Zurückstellen und verwerfen geht nur am Computer. Zurückgestelltes ist hier blasser und trägt sein Datum,
   Verworfenes fehlt.
 - Aufgaben zum Boden und Frostwarnungen zeigt nur der Computer.
+- Zeiträume für Blüte und Ernte legst du am Computer bei der Pflanze fest. Dafür braucht es eine Fassung von
+  Open Garden Planner, die diese Zeiträume kennt; die App liest sie nur.
 
 ### Fotos
 

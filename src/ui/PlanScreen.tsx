@@ -1,22 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Wanted } from '../cloud/photos';
 import type View3D from '../view3d/PlanView3D';
-import { ACTIVITY_KINDS, kindsByPlant, tasksBetween, tasksForYear, tasksInMonth } from '../core/calendar';
+import { type Area, isIn, membersOf, ORCHARD } from '../core/areas';
+import { ACTIVITY_KINDS, datesBetween, kindsByPlant, tasksInMonth } from '../core/calendar';
 import { monthEnd, monthStart, todayIso } from '../core/dates';
 import type { Point } from '../core/geometry';
 import { desktopSpeciesFor, entriesOf, harvestNoteText } from '../core/harvest';
-import { bedLabel, plantLabel, speciesLabel, targetLabel } from '../core/names';
+import { bedLabel, plantLabel, targetLabel } from '../core/names';
 import type { PlacedNote } from '../core/notes';
 import { plantPresent, strictIsoDate } from '../core/plan';
 import { ownTasksOf, tickId } from '../core/tasks';
 import { troublesOf } from '../core/troubles';
-import type { HarvestEntry, IsoDate, Lang, NoteEntry, OwnTask, TroubleEntry } from '../core/types';
+import type { HarvestEntry, IsoDate, Lang, NoteEntry, OwnTask, Task, TroubleEntry } from '../core/types';
 import { activityNames, formatDate, formatMonth, type T } from '../i18n';
 import type { StoredPhoto } from '../store/db';
 import type { PlanSession, Snapshot } from '../store/session';
 import { recall, remember } from '../store/settings';
+import { AreaPicker, areaLabel } from './AreaPicker';
 import { AttentionSheet } from './AttentionSheet';
-import { BedPicker } from './BedPicker';
 import { CalendarView } from './CalendarView';
 import { troubleText } from './details';
 import { HarvestSheet, type HarvestDraft } from './HarvestSheet';
@@ -30,7 +31,7 @@ import { type NoteDraft, NoteSheet } from './NoteSheet';
 import { PhotoFolderSheet } from './PhotoFolderSheet';
 import { PlantPage } from './PlantPage';
 import { PlanView } from './PlanView';
-import { harvestGroups } from './rows';
+import { calendarRow, harvestGroups } from './rows';
 import { SyncSheet } from './SyncSheet';
 import { needsAttention, statusText } from './status';
 import { TaskSheet, type TaskDraft, canHaveTask } from './TaskSheet';
@@ -45,7 +46,7 @@ type Tab = 'plan' | 'calendar' | 'harvest' | 'journal';
 type Dimension = '2d' | '3d';
 type Span = 'month' | 'year';
 type Open =
-  | { sheet: 'beds' | 'sync' | 'attention' }
+  | { sheet: 'areas' | 'sync' | 'attention' }
   | { sheet: 'folder'; wanted: Wanted }
   | { sheet: 'trouble'; targetId: string; entry: TroubleEntry | null }
   | { sheet: 'note'; place: string; at: Point; entry: PlacedNote | null }
@@ -76,21 +77,6 @@ function useToday(): IsoDate {
     return () => document.removeEventListener('visibilitychange', check);
   }, []);
   return today;
-}
-
-/** The same limit as in app.css: from here on plan and lists stand side by side. */
-const WIDE = '(min-width: 840px)';
-/** As in app.css: a phone on its side, where the year hides the plan. */
-const LOW = '(max-height: 520px)';
-function useWide(): boolean {
-  const [wide, setWide] = useState(() => matchMedia(WIDE).matches);
-  useEffect(() => {
-    const query = matchMedia(WIDE);
-    const update = () => setWide(query.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-  return wide;
 }
 
 function useSnapshot(session: PlanSession): Snapshot {
@@ -126,9 +112,7 @@ export function PlanScreen(props: {
   const today = useToday();
   const thisMonth = { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) };
 
-  const wide = useWide();
-  const [chosenTab, setTab] = useState<Tab>('plan');
-  const tab = wide && chosenTab === 'plan' ? 'calendar' : chosenTab;
+  const [tab, setTab] = useState<Tab>('plan');
   const [shown, setShown] = useState<Month>(thisMonth);
   const { year, month } = shown;
   // Only the choice at a switch is kept for the next start, not where a tap in the chart leads.
@@ -136,7 +120,7 @@ export function PlanScreen(props: {
   const showsChart = tab === 'calendar' && span === 'year';
   /** Where the months stand, for the strip and the chart: changing between them moves nothing. */
   const place = useRef<number | null>(null);
-  const [chosenBed, setBed] = useState<string | null>(null);
+  const [chosen, setArea] = useState<Area>(null);
   const [selectedId, select] = useState<string | null>(null);
   const [isDetailed, setDetailed] = useState(false);
   const setSelected = (id: string | null) => {
@@ -148,20 +132,21 @@ export function PlanScreen(props: {
     setDimension('2d');
     onError(error);
   });
-  const [species, setSpecies] = useState<string | null>(null);
+  /** The plan shows where the plants of this date are. */
+  const [sought, setSought] = useState<Task | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
   /** What the next tap in the plan is for. */
   const [placing, setPlacing] = useState<'trouble' | 'note' | null>(null);
 
   // A sync can bring a plan without the bed that is on the screen.
-  const bedId = chosenBed && plan.bedById.has(chosenBed) ? chosenBed : null;
-  const bed = bedId ? plan.bedById.get(bedId) : undefined;
+  const isThere = plan.bedById.has(chosen ?? '') || (chosen === ORCHARD && membersOf(plan, ORCHARD).length > 0);
+  const area = isThere ? chosen : null;
 
-  const gardenTasks = useMemo(() => tasksForYear(plan, year), [plan, year]);
+  const gardenTasks = useMemo(() => datesBetween(plan, monthStart(year, 1), monthEnd(year, 12)), [plan, year]);
   const years = useMemo(() => timelineYears(plan, today), [plan, today]);
   const tasks = useMemo(
-    () => tasksBetween(plan, monthStart(years[0] ?? year, 1), monthEnd(years.at(-1) ?? year, 12), bedId),
-    [plan, years, bedId],
+    () => datesBetween(plan, monthStart(years[0] ?? year, 1), monthEnd(years.at(-1) ?? year, 12), area),
+    [plan, years, area],
   );
   const monthTasks = useMemo(() => tasksInMonth(tasks, year, month), [tasks, year, month]);
 
@@ -171,39 +156,39 @@ export function PlanScreen(props: {
     const from = monthStart(year, month);
     const to = monthEnd(year, month);
     // What is done is not waiting any more, unless somebody asks where the plants are.
-    const shown = monthTasks.filter((task) =>
-      species ? task.speciesKey === species : known.statusOf(task.id) === 'open',
-    );
+    const shown = monthTasks.filter((task) => {
+      if (!sought) return known.statusOf(task.id) === 'open';
+      return sought.period ? task.id === sought.id : task.speciesKey === sought.speciesKey;
+    });
     const marks = kindsByPlant(plan, shown);
     const away = new Set<string>();
     for (const plant of plan.plants) {
       if (!plantPresent(plant, from) && !plantPresent(plant, to)) away.add(plant.id);
       // Not planted yet still has to be sown; removed or in another bed has nothing to do.
       const removed = plant.removed !== null && plant.removed <= from;
-      if (removed || (bedId && plant.bedId !== bedId)) marks.delete(plant.id);
+      if (removed || !isIn(area, plant)) marks.delete(plant.id);
     }
     return { highlights: marks, absent: away };
-  }, [plan, monthTasks, species, bedId, year, month, known]);
+  }, [plan, monthTasks, sought, area, year, month, known]);
   const kinds = ACTIVITY_KINDS.filter((kind) =>
     [...highlights.values()].some((own) => own.includes(kind)),
   );
-  const speciesPlant = species ? plan.plants.find((p) => p.speciesKey === species) : undefined;
 
   const showMonth = (next: Month) => {
     // The view that opens next starts at this month, one that is open moves there.
     if (place.current !== null && !isInView(monthIndex(next), place.current)) place.current = null;
     setShown({ ...next }); // a new object even for the same month: it may have been swiped away
-    setSpecies(null);
+    setSought(null);
   };
-  const showSpecies = (key: string) => {
-    setSpecies(key);
+  const showPlants = (task: Task) => {
+    setSought(task);
     setSelected(null);
     setTab('plan');
   };
-  const showBed = (id: string | null) => {
-    setBed(id);
+  const showArea = (next: Area) => {
+    setArea(next);
     setSelected(null);
-    setSpecies(null);
+    setSought(null);
     setOpen(null);
   };
 
@@ -304,8 +289,8 @@ export function PlanScreen(props: {
     [known, canEnter],
   );
   const ownDays = useMemo(
-    () => ownTasksOf(plan, bedId).flatMap((task) => strictIsoDate(task.date) ?? []),
-    [plan, bedId],
+    () => ownTasksOf(plan, area).flatMap((task) => strictIsoDate(task.date) ?? []),
+    [plan, area],
   );
   const openTask = (entry: OwnTask) => {
     if (canEnter) return setOpen({ sheet: 'task', entry, date: '', bedId: null });
@@ -313,10 +298,10 @@ export function PlanScreen(props: {
     const about = [date && formatDate(date, lang, true), ownTaskAbout(plan, entry, lang, null)];
     setOpen({ sheet: 'look', title: entry.title, about: about.filter(Boolean).join(' · '), photo: null });
   };
-  const addTask = (date: IsoDate, forBed: string | null) =>
-    setOpen({ sheet: 'task', entry: null, date, bedId: forBed && canHaveTask(plan, forBed) ? forBed : null });
+  const addTask = (date: IsoDate, where: Area) =>
+    setOpen({ sheet: 'task', entry: null, date, bedId: where && canHaveTask(plan, where) ? where : null });
 
-  const notes = useMemo(() => noteRows(plan, lang, bedId), [plan, lang, bedId]);
+  const notes = useMemo(() => noteRows(plan, lang, area), [plan, lang, area]);
   const pins = useMemo(
     () => notes.flatMap(({ note }) => (note.pinId && !note.isHidden ? [{ id: note.id, x: note.x, y: note.y }] : [])),
     [notes],
@@ -350,7 +335,7 @@ export function PlanScreen(props: {
   const startPlacing = (what: 'trouble' | 'note') => {
     setSelected(null);
     setPlacing(what);
-    if (!wide) setTab('plan');
+    setTab('plan');
   };
   const takePlace = (at: Point, id: string | null) => {
     if (placing === 'note') addNoteAt(at, id);
@@ -385,7 +370,7 @@ export function PlanScreen(props: {
   const picture = {
     plan,
     lang,
-    focusBedId: bedId,
+    area,
     highlights,
     absent,
     selectedId,
@@ -422,7 +407,7 @@ export function PlanScreen(props: {
   );
 
   return (
-    <div class={showsChart ? 'app with-chart' : 'app'}>
+    <div class="app">
       <header class="bar">
         <button type="button" class="icon-button" aria-label={t('back')} onClick={props.onBack}>
           <UiIcon name="back" />
@@ -441,18 +426,18 @@ export function PlanScreen(props: {
       </header>
 
       <div class="scope">
-        <button type="button" class="area" onClick={() => setOpen({ sheet: 'beds' })}>
-          <span>{bed ? bedLabel(bed, lang) : t('wholeGarden')}</span>
+        <button type="button" class="area" onClick={() => setOpen({ sheet: 'areas' })}>
+          <span>{areaLabel(plan, area, lang)}</span>
           <UiIcon name="down" size={18} />
         </button>
         <div class="scope-side">
           <button type="button" class="now-button" onClick={() => showMonth(thisMonth)}>
             {t('today')}
           </button>
-          {!wide && tab === 'calendar' && spanSwitch}
+          {tab === 'calendar' && spanSwitch}
         </div>
-        {/* On a phone the chart brings its own months. */}
-        {(wide || !showsChart) && (
+        {/* The chart brings its own months. */}
+        {!showsChart && (
           <MonthStrip
             years={years}
             shown={shown}
@@ -467,7 +452,7 @@ export function PlanScreen(props: {
       </div>
 
       <div class="stage">
-        <main class="pane map" hidden={!wide && tab !== 'plan'}>
+        <main class="pane map" hidden={tab !== 'plan'}>
           <div class={placing ? 'legend placing' : 'legend'} role={placing ? 'status' : undefined}>
             {placing ? (
               <>
@@ -480,9 +465,9 @@ export function PlanScreen(props: {
             ) : (
               <>
                 <strong>{formatMonth(year, month, lang)}</strong>
-                {species && (
-                  <button type="button" onClick={() => setSpecies(null)}>
-                    {speciesPlant ? speciesLabel(speciesPlant, lang) : species}
+                {sought && (
+                  <button type="button" onClick={() => setSought(null)}>
+                    {calendarRow(plan, sought, lang, area).label}
                     <UiIcon name="close" size={16} />
                   </button>
                 )}
@@ -526,7 +511,7 @@ export function PlanScreen(props: {
               tasks={gardenTasks}
               year={year}
               harvested={totalsText(selectedRow ?? { entries: [] }, year, lang)}
-              bedIsOpen={bedId !== null}
+              area={area}
               troubles={troubleRows(plan, lang, selectedId).filter(({ entry }) => !entry.resolved)}
               ownTasks={
                 selectedPlant ? [] : ownTasksOf(plan, selectedId).filter(({ id }) => known.statusOf(id) === 'open')
@@ -541,21 +526,20 @@ export function PlanScreen(props: {
               onAddTask={canHaveTask(plan, selectedId) ? () => addTask(today, selectedId) : null}
               onOwnTask={openTask}
               onTrouble={({ targetId, entry }) => openTrouble(targetId, entry)}
-              onOpenBed={showBed}
+              onOpenArea={showArea}
               onDetails={() => setDetailed(true)}
               onClose={() => setSelected(null)}
             />
           )}
         </main>
         <div class={`pane ${showsChart ? 'chart-pane' : 'scroll'}`} hidden={tab === 'plan'}>
-          {wide && tab === 'calendar' && <div class="pane-head">{spanSwitch}</div>}
           {!canEnter && (
             <p class="note newer">{t(plan.readOnly ? 'newerFile' : 'viewerFile')}</p>
           )}
           {tab === 'harvest' ? (
             <HarvestView
               plan={plan}
-              bedId={bedId}
+              area={area}
               year={year}
               today={today}
               canEnter={canEnter}
@@ -579,7 +563,7 @@ export function PlanScreen(props: {
             <JournalView
               plan={plan}
               notes={notes}
-              bedId={bedId}
+              area={area}
               canEnter={canEnter}
               lang={lang}
               t={t}
@@ -596,7 +580,7 @@ export function PlanScreen(props: {
               thisMonth={thisMonth}
               today={today}
               place={place}
-              bedId={bedId}
+              area={area}
               ticks={ticks}
               lang={lang}
               t={t}
@@ -606,8 +590,7 @@ export function PlanScreen(props: {
               }}
               onShowTask={(task) => {
                 showMonth({ year: Number(task.start.slice(0, 4)), month: Number(task.start.slice(5, 7)) });
-                showSpecies(task.speciesKey);
-                if (matchMedia(LOW).matches) setSpan('month');
+                showPlants(task);
               }}
             />
           ) : (
@@ -616,14 +599,14 @@ export function PlanScreen(props: {
               tasks={tasks}
               shown={shown}
               today={today}
-              bedId={bedId}
+              area={area}
               ticks={ticks}
               lang={lang}
               t={t}
-              onShowSpecies={showSpecies}
+              onShow={showPlants}
               onAdd={() => {
                 const isNow = year === thisMonth.year && month === thisMonth.month;
-                addTask(isNow ? today : monthStart(year, month), bedId);
+                addTask(isNow ? today : monthStart(year, month), area);
               }}
               onOwnTask={openTask}
             />
@@ -632,7 +615,7 @@ export function PlanScreen(props: {
       </div>
 
       <nav class="tabs" role="tablist">
-        {!wide && tabButton('plan')}
+        {tabButton('plan')}
         {tabButton('calendar')}
         {tabButton('harvest')}
         {tabButton('journal')}
@@ -660,8 +643,8 @@ export function PlanScreen(props: {
         />
       )}
       {/* After the page, so that they open on top of it. */}
-      {open?.sheet === 'beds' && (
-        <BedPicker plan={plan} bedId={bedId} lang={lang} t={t} onPick={showBed} onClose={() => setOpen(null)} />
+      {open?.sheet === 'areas' && (
+        <AreaPicker plan={plan} area={area} lang={lang} t={t} onPick={showArea} onClose={() => setOpen(null)} />
       )}
       {open?.sheet === 'sync' && (
         <SyncSheet

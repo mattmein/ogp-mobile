@@ -1,4 +1,5 @@
 /** What the journal shows, computed without any UI. */
+import { type Area, membersOf } from '../core/areas';
 import { boundsOf, drawables, hitTest, middleOf, type Point } from '../core/geometry';
 import { targetLabel } from '../core/names';
 import { notesOf, type PlacedNote } from '../core/notes';
@@ -12,9 +13,9 @@ export interface TroubleRow {
   place: string;
 }
 
-/** Of a plant, of a bed and its plants, or of the whole garden; newest first. */
+/** Of a plant, of an area, or of the whole garden; newest first. */
 export function troubleRows(plan: PlanModel, lang: Lang, id: string | null): TroubleRow[] {
-  const targets = id ? [id, ...(plan.bedById.get(id)?.plantIds ?? [])] : Object.keys(plan.pestLogs);
+  const targets = id ? membersOf(plan, id) : Object.keys(plan.pestLogs);
   return troublesOf(plan.pestLogs, targets).map(({ targetId, entry }) => ({
     targetId,
     entry,
@@ -53,12 +54,12 @@ export function placeOn(plan: PlanModel, id: string): Point | null {
   return places.find((p) => thingAt(shapes, p) === id) ?? middle;
 }
 
-export function noteRows(plan: PlanModel, lang: Lang, bedId: string | null): NoteRow[] {
+export function noteRows(plan: PlanModel, lang: Lang, area: Area): NoteRow[] {
   const shapes = drawables(plan);
+  const members = area && new Set(membersOf(plan, area));
   return notesOf(plan).flatMap((note) => {
     const id = note.pinId ? thingAt(shapes, note) : null;
-    const inBed = plan.plantById.get(id ?? '')?.bedId ?? id;
-    if (bedId && inBed !== bedId) return [];
+    if (members && !(id && members.has(id))) return [];
     return [{ note, place: id ? targetLabel(plan, id, lang) : '' }];
   });
 }

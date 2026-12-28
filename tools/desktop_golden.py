@@ -8,7 +8,7 @@ the tests compare against the original and not against a second opinion.
     QT_QPA_PLATFORM=offscreen PYTHONPATH=<desktop>/src \
         python tools/desktop_golden.py <desktop checkout>
 
-It writes ``tests/fixtures/plans`` (copies of the bundled example plans plus two made
+It writes ``tests/fixtures/plans`` (copies of the bundled example plans plus those made
 here), ``tests/fixtures/golden``, ``src/data/names.json`` and ``src/data/colors.json``.
 """
 
@@ -317,6 +317,103 @@ def colors() -> dict:
     }
 
 
+def season_plan(frost: bool) -> dict:
+    """Plants with bloom and harvest periods of their own (desktop ADR-093)."""
+    species = {s["common_name"]: s for s in json.loads(
+        (RES / "data" / "plant_species.json").read_text(encoding="utf-8"))["plants"]}
+    objects: list[dict] = []
+
+    def times(*pairs: str) -> list[dict]:
+        return [{"start": pair[:5], "end": pair[6:]} for pair in pairs]
+
+    def add(name: str, kind: str = "TREE", bed: int | None = None, record: dict | None = None,
+            **instance: object) -> None:
+        n = len(objects) + 1
+        data = {k: v for k, v in species[name].items() if k not in ("regions", "aliases")}
+        radius = {"TREE": 150.0, "SHRUB": 60.0}.get(kind, 15.0)
+        style = OBJECT_STYLES[ObjectType[kind]]
+        out = {
+            "type": "circle", "item_id": uid(n), "center_x": 200.0 + 330.0 * ((n - 2) % 6),
+            "center_y": 700.0 + 330.0 * ((n - 2) // 6), "radius": radius, "object_type": kind,
+            "metadata": {"plant_species": data | (record or {}), "plant_instance": instance},
+            "fill_color": style.fill_color.name(style.fill_color.NameFormat.HexArgb),
+            "stroke_color": style.stroke_color.name(style.stroke_color.NameFormat.HexArgb),
+            "stroke_width": 1.0,
+            "plant_species": name, "stack_order": n * 1024}
+        if bed is not None:
+            out |= {"parent_bed_id": uid(bed), "center_x": 100.0 + 25.0 * n, "center_y": 160.0}
+        objects.append(out)
+
+    bed_style = OBJECT_STYLES[ObjectType.RAISED_BED]
+    objects.append({
+        "type": "rectangle", "item_id": uid(1), "x": 400.0, "y": 100.0, "width": 300.0,
+        "height": 120.0, "object_type": "RAISED_BED", "name": "Beerenbeet",
+        "fill_color": bed_style.fill_color.name(bed_style.fill_color.NameFormat.HexArgb),
+        "stroke_color": bed_style.stroke_color.name(bed_style.stroke_color.NameFormat.HexArgb),
+        "stroke_width": 2.0})
+    # Two crops, one variety.
+    add("Fig Tree", variety_cultivar="Brown Turkey", bloom_periods=times("04-10/05-05"),
+        harvest_periods=times("08-20/10-15", "06-15/07-10"))
+    # Two varieties: one speaks for itself, the other leaves it to its species.
+    apple = {"bloom_periods": times("04-20/05-08"), "harvest_periods": times("09-15/10-10")}
+    add("Apple Tree", record=apple, variety_cultivar="Boskoop", harvest_periods=times("10-01/10-25"))
+    add("Apple Tree", record=apple, variety_cultivar="Elstar")
+    add("Apple Tree", record=apple, variety_cultivar="Topaz", bloom_periods=None)
+    # Too young to bear, though its species does.
+    add("Cherry Tree", record={"harvest_periods": times("06-20/07-15")}, harvest_periods=[],
+        bloom_periods=times("04-05/04-25"))
+    # Over New Year.
+    add("Lemon Tree", bloom_periods=times("11-15/01-20", "05-01/06-10"),
+        harvest_periods=times("12-01/02-28"))
+    # To and from a day that few years have.
+    add("Walnut Tree", bloom_periods=times("02-10/02-29"), harvest_periods=times("02-29/03-20"))
+    # Felled in the middle of its harvest; and one that never lives to see it.
+    add("Plum Tree", harvest_periods=times("08-10/09-20"), removal_date="2027-08-25")
+    add("Pear Tree", harvest_periods=times("09-05/09-30"), removal_date="2027-05-01")
+    # What cannot be read counts as not stated: a day twice, a day that is none, a stray key.
+    add("Peach Tree", record={"harvest_periods": times("07-20/08-20")},
+        harvest_periods=times("07-01/07-31", "07-31/08-10"), bloom_periods=times("02-30/03-20"))
+    add("Raspberry", "SHRUB", harvest_periods=[{"start": "06-20", "end": "08-10", "note": "?"}])
+    add("Currant", "SHRUB", record={"harvest_periods": times("06-25/07-25")})
+    add("Gooseberry", "SHRUB")
+    # In a bed: the species counts its harvest from the frost, one plant has its own.
+    add("Strawberry", "PERENNIAL", 1, harvest_periods=times("06-01/06-30", "08-15/09-15"),
+        bloom_periods=times("04-25/05-31"))
+    add("Strawberry", "PERENNIAL", 1)
+    add("Strawberry", "PERENNIAL", 1, removal_date="2027-06-10", harvest_periods=times("06-01/06-30"))
+    # Only the plant with a period of its own stays: the other harvest ends with the other plant.
+    add("Rhubarb", "PERENNIAL", 1, removal_date="2027-05-20")
+    add("Rhubarb", "PERENNIAL", 1, harvest_periods=times("04-15/06-24"))
+    add("Tomato", "PERENNIAL", 1)
+    plan = {
+        "version": "1.4", "metadata": {"modified": "2026-12-28T00:00:00+00:00"},
+        "canvas": {"width": 2200.0, "height": 1700.0}, "layers": [], "objects": objects}
+    if frost:
+        plan["location"] = {
+            "name": "Obstgarten", "latitude": 52.0, "longitude": 13.0,
+            "frost_dates": {"last_spring_frost": "04-28", "first_fall_frost": "10-20"}}
+    return plan
+
+
+def season_golden(scene: CanvasScene, manager: ProjectManager) -> list:
+    """The bloom and harvest bars of the calendar's chart, by row (planting_calendar_view)."""
+    from open_garden_planner.core.season_windows import windows_between
+    from open_garden_planner.services.task_generator import clip_to_removal, season_rows
+
+    state = build_plan_state(scene, manager, today=datetime.date(2027, 6, 1), actionable_only=False)
+    first, last = datetime.date(2026, 1, 1), datetime.date(2028, 12, 31)
+    out = []
+    for row in season_rows(state.plant_rows):
+        bars = []
+        for kind, periods in (("bloom", row.bloom_periods), ("harvest", row.harvest_periods)):
+            for _, start, end in windows_between(periods or (), first, last):
+                days = clip_to_removal(start, end, row.removal_date)
+                if days and days[1] >= first:
+                    bars.append([kind, days[0].isoformat(), days[1].isoformat()])
+        out.append([row.species_key, list(row.varieties), sorted(bars)])
+    return sorted(out)
+
+
 def collect_plans() -> dict[str, Path]:
     shutil.rmtree(PLANS, ignore_errors=True)
     PLANS.mkdir(parents=True)
@@ -333,6 +430,9 @@ def collect_plans() -> dict[str, Path]:
     roofs = PLANS / "roofs.ogp"
     roofs.write_bytes(json.dumps(roof_plan(), indent=2).encode("utf-8"))
     out["roofs"] = roofs
+    for stem, frost in (("seasons", True), ("seasons-no-frost", False)):
+        out[stem] = PLANS / f"{stem}.ogp"
+        out[stem].write_bytes(json.dumps(season_plan(frost), indent=2).encode("utf-8"))
     return out
 
 
@@ -590,6 +690,8 @@ def main() -> None:
         overdue[stem] = overdue_golden(scene, manager)
         if stem == "edge-cases":
             dump(GOLDEN / "presence.json", {stem: presence_golden(scene)})
+        if stem == "seasons":
+            dump(GOLDEN / "seasons.json", season_golden(scene, manager))
     dump(GOLDEN / "calendar.json", calendar)
     dump(GOLDEN / "geometry.json", geometry)
     dump(GOLDEN / "roofs.json", {stem: found for stem, found in roofs.items() if found})

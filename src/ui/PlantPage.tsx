@@ -1,4 +1,4 @@
-import { hasFrostDates } from '../core/calendar';
+import { concerns, lacksFrost } from '../core/calendar';
 import { plantLabel } from '../core/names';
 import { troublesOf } from '../core/troubles';
 import type { HarvestEntry, IsoDate, Lang, Plant, PlanModel, Task, TroubleEntry } from '../core/types';
@@ -33,7 +33,7 @@ export function PlantPage(props: {
 }) {
   const { plan, plant, tasks, year, today, row, lang, t } = props;
   const total = row ? totalsText(row, year, lang) : '';
-  const hasDates = tasks.some((task) => !task.bedId && task.speciesKey === plant.speciesKey);
+  const hasDates = tasks.some((task) => concerns(task, plant));
   const troubles = openFirst(troublesOf(plan.pestLogs, [plant.id]));
   return (
     <Sheet isPage title={plantLabel(plant, lang)} closeLabel={t('backToPlan')} onClose={props.onClose}>
@@ -44,7 +44,7 @@ export function PlantPage(props: {
           {hasDates ? (
             <PlantDates {...{ plant, tasks, ticks: props.ticks, lang, t }} />
           ) : (
-            <p class="muted">{t(hasFrostDates(plan) ? 'noDates' : 'noFrost')}</p>
+            <p class="muted">{t(lacksFrost(plan, plant) ? 'noFrost' : 'noDates')}</p>
           )}
         </section>
         <section class="card">
