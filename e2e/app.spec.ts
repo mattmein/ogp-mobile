@@ -124,6 +124,7 @@ test('opens the page of a plant, harvests there and goes back to the plan', asyn
   await page.locator('.info').getByRole('button', { name: 'Details' }).click();
 
   const details = page.locator('dialog.page');
+  await expect(details).toBeVisible(); // its text is there a moment before it opens
   await expect(details).toContainText('Standort und Pflege');
   const screen = page.viewportSize();
   expect(await details.boundingBox()).toEqual({ x: 0, y: 0, width: screen?.width, height: screen?.height });
