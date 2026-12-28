@@ -1,8 +1,9 @@
 import { formatQuantity, unitLabel } from '../core/harvest';
-import type { HarvestEntry, Lang } from '../core/types';
+import type { Entry, Lang } from '../core/types';
 import { formatDate, type T } from '../i18n';
 import type { Undone } from '../store/ledger';
 import type { Conflict, Snapshot } from '../store/session';
+import { troubleText } from './details';
 import { Sheet } from './Sheet';
 
 /** The cases the app never decides on its own. */
@@ -18,18 +19,21 @@ export function AttentionSheet(props: {
 }) {
   const { snapshot, nameOf, lang, t, onResolve, onSettle } = props;
   const { conflicts, undone, stored } = snapshot;
-  const describe = (entry: HarvestEntry | null) =>
-    entry
-      ? [
-          `${formatQuantity(entry.quantity, lang)} ${unitLabel(entry.unit, lang)}`,
-          entry.date && formatDate(entry.date, lang, true),
-          entry.quality,
-          entry.notes,
-        ]
-          .filter(Boolean)
-          .join(', ')
-      : t('deleted');
-  const versus = (mine: HarvestEntry | null, theirs: HarvestEntry | null) => (
+  const describe = (entry: Entry | null): string => {
+    if (!entry) return t('deleted');
+    const photo = 'photo' in entry && entry.photo ? t('photo') : '';
+    if ('severity' in entry) {
+      const { title, about } = troubleText(entry, lang, t);
+      return [title, about, photo].filter(Boolean).join(' · ');
+    }
+    const date = entry.date && formatDate(entry.date, lang, true);
+    const own =
+      'quantity' in entry
+        ? [`${formatQuantity(entry.quantity, lang)} ${unitLabel(entry.unit, lang)}`, date, entry.quality, entry.notes]
+        : [entry.text, date, photo];
+    return own.filter(Boolean).join(', ');
+  };
+  const versus = (mine: Entry | null, theirs: Entry | null) => (
     <div class="versus">
       <span class="muted">{t('mine')}</span>
       <span>{describe(mine)}</span>
@@ -47,7 +51,7 @@ export function AttentionSheet(props: {
             <ul>
               {conflicts.map((conflict) => (
                 <li key={conflict.op.opId}>
-                  <strong>{nameOf(conflict.op.targetId)}</strong>
+                  <strong>{conflict.op.kind === 'note' ? t('notes') : nameOf(conflict.op.targetId)}</strong>
                   {versus(conflict.op.type === 'delete' ? null : conflict.op.entry, conflict.current)}
                   <div class="actions">
                     <button type="button" class="button quiet" onClick={() => onResolve(conflict, 'theirs')}>
@@ -69,7 +73,11 @@ export function AttentionSheet(props: {
             <ul>
               {undone.map((change) => (
                 <li key={change.item.id}>
-                  <strong>{nameOf(change.item.targetId) || change.item.speciesName}</strong>
+                  <strong>
+                    {change.item.kind === 'note'
+                      ? t('notes')
+                      : nameOf(change.item.targetId) || change.item.speciesName || t('removedPlant')}
+                  </strong>
                   {versus(change.item.entry, change.current)}
                   <div class="actions">
                     <button type="button" class="button quiet" onClick={() => onSettle(change, false)}>

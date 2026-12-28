@@ -1,7 +1,7 @@
 """Write the test references from the REAL desktop code.
 
 The mobile app re-implements pieces of Open Garden Planner in TypeScript: the calendar
-windows, the object geometry, the roofs and the harvest entry. This script runs the
+windows, the object geometry, the roofs and the entries. This script runs the
 desktop's own Python for the same plans and stores what it produces, so the tests
 compare against the original and not against a second opinion.
 
@@ -21,6 +21,7 @@ import math
 import os
 import shutil
 import sys
+import uuid
 import xml.etree.ElementTree as ET
 from dataclasses import replace
 from pathlib import Path
@@ -47,20 +48,29 @@ APP = QApplication([])
 
 from open_garden_planner.core.commands import (  # noqa: E402
     AddHarvestRecordCommand,
+    AddJournalNoteCommand,
+    AddPestLogCommand,
     DeleteHarvestRecordCommand,
+    DeleteJournalNoteCommand,
+    DeletePestLogCommand,
     EditHarvestRecordCommand,
+    EditJournalNoteCommand,
+    EditPestLogCommand,
 )
 from open_garden_planner.core.i18n import set_current_language  # noqa: E402
 from open_garden_planner.core.object_types import OBJECT_STYLES, ObjectType  # noqa: E402
 from open_garden_planner.core.plan_timeline import plant_present  # noqa: E402
 from open_garden_planner.core.project import ProjectManager  # noqa: E402
 from open_garden_planner.models.harvest_log import HarvestRecord  # noqa: E402
+from open_garden_planner.models.journal_note import JournalNote  # noqa: E402
+from open_garden_planner.models.pest_log import PestLogRecord  # noqa: E402
 from open_garden_planner.models.plant_data import species_key  # noqa: E402
 from open_garden_planner.services.task_generator import (  # noqa: E402
     build_plan_state,
     generate_for_date_window,
 )
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene  # noqa: E402
+from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem  # noqa: E402
 
 YEARS = (2026, 2027, 2028)
 SOURCES = ("calendar", "propagation", "succession")
@@ -429,6 +439,45 @@ def harvest_golden(path: Path, lang: str, target_id: str) -> dict:
     return out
 
 
+def field_golden(path: Path, target_id: str) -> dict:
+    """Add, edit and delete a pest record and a journal note with the desktop's commands."""
+    scene, manager = load(path)
+
+    def snapshot() -> dict:
+        data = manager._build_project_data(scene).to_dict()
+        return copy.deepcopy({
+            "pest_disease_logs": data.get("pest_disease_logs"),
+            "garden_journal_notes": data.get("garden_journal_notes"),
+            "pins": [o for o in data["objects"] if o["type"] == "journal_pin"]})
+
+    out = {"target": target_id}
+    first = PestLogRecord(
+        id=uid(720), date="2026-07-01", entry_type="disease", name="Mehltau", severity="medium",
+        treatment="Milch 1:9", notes="Zeile 1\nZeile 2", photo_path="pest_photos/ab_1.jpg")
+    AddPestLogCommand(manager, target_id, first).execute()
+    out["trouble_add"] = snapshot()
+    second = PestLogRecord(id=uid(720), date="2026-07-09", name="", severity="high", resolved=True)
+    EditPestLogCommand(manager, target_id, second).execute()
+    out["trouble_edit"] = snapshot()
+    DeletePestLogCommand(manager, target_id, uid(720)).execute()
+    out["trouble_delete"] = snapshot()
+
+    note = JournalNote(
+        id=uid(730), date="2026-07-02", text="Erste Hummeln\nam Salbei", scene_x=120.5, scene_y=80.0,
+        photo_path="journal_photos/cd_1.jpg")
+    pin = JournalPinItem(120.5, 80.0, note_id=note.id)
+    pin._item_id = uuid.UUID(uid(731))
+    pin.layer_id = scene.layers[0].id
+    AddJournalNoteCommand(manager, scene, pin, note).execute()
+    out["note_add"] = snapshot()
+    EditJournalNoteCommand(manager, JournalNote(
+        id=uid(730), date="2026-07-03", text="Hummeln", scene_x=120.5, scene_y=80.0)).execute()
+    out["note_edit"] = snapshot()
+    DeleteJournalNoteCommand(manager, scene, pin).execute()
+    out["note_delete"] = snapshot()
+    return out
+
+
 def names() -> dict:
     """German plant and object-type names, taken from the desktop's own catalogue."""
     german: dict[tuple[str, str], str] = {}
@@ -488,6 +537,9 @@ def main() -> None:
     for stem, lang, target in german_cases:
         harvest.append({"plan": stem, **harvest_golden(plans[stem], lang, target)})
     dump(GOLDEN / "harvest.json", harvest)
+    dump(GOLDEN / "records.json", [
+        {"plan": stem, **field_golden(plans[stem], target)}
+        for stem, target in (("raised-bed.de", first_logged), ("edge-cases", uid(8)))])
     dump(ROOT / "src" / "data" / "names.json", names())
     dump(ROOT / "src" / "data" / "colors.json", colors())
 

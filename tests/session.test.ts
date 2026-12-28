@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyOps, entriesOf } from '../src/core/harvest';
+import { applyOps } from '../src/core/changes';
+import { entriesOf } from '../src/core/harvest';
 import type { HarvestEntry, HarvestOp } from '../src/core/types';
 import { PlanDb, StoreError } from '../src/store/db';
 import { PlanSession } from '../src/store/session';

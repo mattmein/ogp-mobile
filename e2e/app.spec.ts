@@ -183,7 +183,7 @@ test('enters, changes and deletes a harvest, and hands the file out unharmed', a
   await expect(page.locator('.entry').first()).toContainText('3 g');
   await page.locator('.entry').first().click();
   await page.getByRole('button', { name: 'Löschen' }).click();
-  await expect(page.getByText('Diesen Ernteeintrag löschen?')).toBeVisible();
+  await expect(page.getByText('Diesen Eintrag löschen?')).toBeVisible();
   await page.getByRole('button', { name: 'Löschen' }).click();
   expect(records(JSON.parse(await exported())).map((r) => r.id).sort()).toEqual([...known].sort());
 });

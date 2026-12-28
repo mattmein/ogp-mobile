@@ -7,7 +7,8 @@ import {
   startSignIn,
 } from '../cloud/auth';
 import { DriveClient, DriveError } from '../cloud/drive';
-import { pickPlan } from '../cloud/picker';
+import type { Wanted } from '../cloud/photos';
+import { pickFolder, pickPlan } from '../cloud/picker';
 import { parsePlan } from '../core/plan';
 import { initialLang, translator } from '../i18n';
 import { PlanDb, type StoredPlan } from '../store/db';
@@ -143,6 +144,16 @@ export function App() {
     else await pickOther();
   };
 
+  /** Shows Google's dialog for the folder of the photos; `isNew`: there is none to choose. */
+  const chooseFolder = async (own: PlanSession, wanted: Wanted, isNew: boolean) => {
+    const token = currentToken();
+    if (!token) return signIn(own.get().stored.key);
+    const folder = isNew ? null : await pickFolder(token, lang, wanted);
+    if (!folder && !isNew) return;
+    const result = await own.useFolder(wanted, folder);
+    if (result !== 'ok') setMessage(t(result === 'wrong' ? 'photoFolderWrong' : 'photoFolderClosed'));
+  };
+
   useEffect(() => {
     const start = async () => {
       const answer = finishSignIn(location, history);
@@ -200,6 +211,7 @@ export function App() {
               }
             })
           }
+          onFolder={(wanted, isNew) => run(() => chooseFolder(session, wanted, isNew))}
           onError={fail}
         />
       ) : (

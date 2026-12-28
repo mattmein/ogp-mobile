@@ -1,6 +1,7 @@
 /** Google's own file dialog. Picking a file in it is what gives this app access to it. */
 import type { Lang } from '../core/types';
 import { cloudConfig } from './auth';
+import type { Wanted } from './photos';
 
 export interface PickedFile {
   id: string;
@@ -19,6 +20,7 @@ interface PickerView {
   setIncludeFolders(on: boolean): PickerView;
   setSelectFolderEnabled(on: boolean): PickerView;
   setMode(mode: 'list' | 'grid'): PickerView;
+  setQuery(query: string): PickerView;
 }
 interface PickerAnswer {
   action: string;
@@ -36,7 +38,7 @@ interface PickerBuilder {
 }
 interface PickerApi {
   PickerBuilder: new () => PickerBuilder;
-  DocsView: new (viewId: 'all') => PickerView;
+  DocsView: new (viewId: 'all' | 'folders') => PickerView;
 }
 interface GoogleWindow {
   gapi?: {
@@ -89,17 +91,28 @@ async function load(): Promise<PickerApi> {
   return page.google.picker;
 }
 
-/** Resolves with null when the user closes the dialog. */
-export async function pickPlan(token: string, lang: Lang): Promise<PickedFile | null> {
+/** Both resolve with null when the user closes the dialog. */
+export const pickPlan = (token: string, lang: Lang) =>
+  // Own and shared files alike: the view shows both unless told otherwise.
+  pick(token, lang, (api) => new api.DocsView('all').setIncludeFolders(true).setSelectFolderEnabled(false));
+
+/** The folder in which photos go; its choice is what allows this app to write there. */
+export const pickFolder = (token: string, lang: Lang, wanted: Wanted) =>
+  pick(token, lang, (api) => {
+    const view = new api.DocsView('folders').setIncludeFolders(true).setSelectFolderEnabled(true);
+    return wanted === 'garden' ? view : view.setQuery(wanted);
+  });
+
+async function pick(
+  token: string,
+  lang: Lang,
+  viewOf: (api: PickerApi) => PickerView,
+): Promise<PickedFile | null> {
   const config = cloudConfig();
   if (!config) throw new PickerError('not-configured');
   const api = await loadPicker();
-  // Own and shared files alike: the view shows both unless told otherwise. The list mode,
-  // because this app has no right to the thumbnails.
-  const view = new api.DocsView('all')
-    .setIncludeFolders(true)
-    .setSelectFolderEnabled(false)
-    .setMode('list');
+  // The list mode, because this app has no right to the thumbnails.
+  const view = viewOf(api).setMode('list');
   return new Promise((resolve, reject) => {
     const picker = new api.PickerBuilder()
       .setOAuthToken(token)

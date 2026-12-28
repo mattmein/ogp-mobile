@@ -30,7 +30,21 @@ export interface PlanViewProps {
   onSelect: (id: string | null) => void;
 }
 
+export interface Pin extends Point {
+  id: string;
+}
+interface PinProps {
+  /** Notes of the journal: only the flat view shows them. */
+  pins: Pin[];
+  onPin: (id: string) => void;
+  /** While somebody chooses a place: takes every tap, with what lies there. */
+  onPlace: ((at: Point, id: string | null) => void) | null;
+}
+
 const PADDING = 26; // px around what is fitted
+/** A pin on the screen, its tip at 0/0, and how far around it a finger still means it. */
+const PIN = 'M0 0C-5-6.500-8-10.500-8-15a8 8 0 1 1 16 0C8-10.500 5-6.500 0 0Z';
+const PIN_BOX = { side: 13, top: 27, bottom: 4 }; // px
 const MAX_FIT = 3; // px per cm: a single pot does not fill the screen
 const MAX_SCALE = 12;
 /** Below this radius on screen a finger cannot aim at a plant: its bed takes the tap. */
@@ -320,7 +334,8 @@ export function RoundButton(props: { label: string; icon: string; onClick: () =>
   );
 }
 
-export function PlanView(props: PlanViewProps) {
+export function PlanView(props: PlanViewProps & PinProps) {
+  const { pins, onPin, onPlace } = props;
   const { plan, lang, focusBedId, highlights, absent, selectedId, onSelect } = props;
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<SVGSVGElement>(null);
@@ -376,7 +391,14 @@ export function PlanView(props: PlanViewProps) {
         isMouse ||
         !plan.plantById.get(d.id)?.bedId ||
         radiusOf(d) * view.scale >= AIMABLE;
-      onSelect(hitTest(front.filter(canAim), p.x, -p.y, (isMouse ? 3 : 12) / view.scale));
+      const id = hitTest(front.filter(canAim), p.x, -p.y, (isMouse ? 3 : 12) / view.scale);
+      if (onPlace) return onPlace({ x: p.x, y: -p.y }, id);
+      const pin = pins.findLast(({ x, y }) => {
+        const [dx, dy] = [(p.x - x) * view.scale, (p.y + y) * view.scale];
+        return Math.abs(dx) <= PIN_BOX.side && dy >= -PIN_BOX.top && dy <= PIN_BOX.bottom;
+      });
+      if (pin) onPin(pin.id);
+      else onSelect(id);
     },
   });
 
@@ -452,6 +474,12 @@ export function PlanView(props: PlanViewProps) {
             </g>
           )}
           <g class="pv-labels">{labels}</g>
+          {pins.map(({ id, x, y }) => (
+            <g key={id} class="pv-pin" data-pin={id} transform={`translate(${x} ${-y}) scale(${1 / scale})`}>
+              <path d={PIN} />
+              <circle cy={-15} r={2.75} />
+            </g>
+          ))}
         </g>
       </svg>
       <ScaleBar scale={scale} />

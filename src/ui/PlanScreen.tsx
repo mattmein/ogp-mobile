@@ -1,21 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { Wanted } from '../cloud/photos';
 import type View3D from '../view3d/PlanView3D';
 import { ACTIVITY_KINDS, kindsByPlant, tasksBetween, tasksForYear, tasksInMonth } from '../core/calendar';
 import { monthEnd, monthStart, todayIso } from '../core/dates';
+import type { Point } from '../core/geometry';
 import { desktopSpeciesFor, entriesOf, harvestNoteText } from '../core/harvest';
-import { bedLabel, plantLabel, speciesLabel } from '../core/names';
+import { bedLabel, plantLabel, speciesLabel, targetLabel } from '../core/names';
+import type { PlacedNote } from '../core/notes';
 import { plantPresent } from '../core/plan';
-import type { HarvestEntry, IsoDate, Lang } from '../core/types';
-import { activityNames, formatMonth, type T } from '../i18n';
+import { troublesOf } from '../core/troubles';
+import type { HarvestEntry, IsoDate, Lang, NoteEntry, TroubleEntry } from '../core/types';
+import { activityNames, formatDate, formatMonth, type T } from '../i18n';
+import type { StoredPhoto } from '../store/db';
 import type { PlanSession, Snapshot } from '../store/session';
 import { recall, remember } from '../store/settings';
 import { AttentionSheet } from './AttentionSheet';
 import { BedPicker } from './BedPicker';
 import { CalendarView } from './CalendarView';
+import { troubleText } from './details';
 import { HarvestSheet, type HarvestDraft } from './HarvestSheet';
 import { HarvestView, totalsText } from './HarvestView';
 import { UiIcon } from './icons';
 import { InfoCard } from './InfoCard';
+import { noteRows, placeOn, troubleRows } from './journal';
+import { JournalView } from './JournalView';
+import { LookSheet } from './LookSheet';
+import { type NoteDraft, NoteSheet } from './NoteSheet';
+import { PhotoFolderSheet } from './PhotoFolderSheet';
 import { PlantPage } from './PlantPage';
 import { PlanView } from './PlanView';
 import { harvestGroups } from './rows';
@@ -24,13 +35,19 @@ import { needsAttention, statusText } from './status';
 import { Switch } from './Switch';
 import { MonthStrip } from './TimeAxis';
 import { isInView, type Month, monthIndex, timelineYears } from './timeline';
+import { type TroubleDraft, TroubleSheet } from './TroubleSheet';
 import { YearView } from './YearView';
 
-type Tab = 'plan' | 'calendar' | 'harvest';
+type Tab = 'plan' | 'calendar' | 'harvest' | 'journal';
 type Dimension = '2d' | '3d';
 type Span = 'month' | 'year';
 type Open =
   | { sheet: 'beds' | 'sync' | 'attention' }
+  | { sheet: 'folder'; wanted: Wanted }
+  | { sheet: 'trouble'; targetId: string; entry: TroubleEntry | null }
+  | { sheet: 'note'; place: string; at: Point; entry: PlacedNote | null }
+  /** For somebody who may not change the plan. */
+  | { sheet: 'look'; title: string; about: string; photo: string | null }
   | {
       sheet: 'harvest';
       title: string;
@@ -39,6 +56,11 @@ type Open =
       entry: HarvestEntry | null;
       unit: string;
     };
+
+type Removal =
+  | { targetId: string; base: HarvestEntry }
+  | { kind: 'trouble'; targetId: string; base: TroubleEntry }
+  | { kind: 'note'; targetId: string; base: NoteEntry };
 
 /** The day changes while the app sleeps in the background. */
 function useToday(): IsoDate {
@@ -89,6 +111,8 @@ export function PlanScreen(props: {
   onBack: () => void;
   onSignIn: () => void;
   onExport: () => void;
+  /** `isNew`: there is no such folder yet. */
+  onFolder: (wanted: Wanted, isNew: boolean) => void;
   onError: (error: unknown) => void;
 }) {
   const { session, lang, t, onError } = props;
@@ -121,6 +145,8 @@ export function PlanScreen(props: {
   });
   const [species, setSpecies] = useState<string | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
+  /** What the next tap in the plan is for. */
+  const [placing, setPlacing] = useState<'trouble' | 'note' | null>(null);
 
   // A sync can bring a plan without the bed that is on the screen.
   const bedId = chosenBed && plan.bedById.has(chosenBed) ? chosenBed : null;
@@ -171,13 +197,6 @@ export function PlanScreen(props: {
     setOpen(null);
   };
 
-  const nameOf = (targetId: string): string => {
-    const plant = plan.plantById.get(targetId);
-    const place = plan.bedById.get(plant?.bedId ?? targetId);
-    return [plant && plantLabel(plant, lang), place && bedLabel(place, lang)]
-      .filter(Boolean)
-      .join(', ');
-  };
   const enterHarvest = (targetId: string, title: string, place: string, targetIds: string[]) => {
     const last = entriesOf(plan.harvestLogs, targetIds)[0];
     setOpen({
@@ -205,6 +224,17 @@ export function PlanScreen(props: {
   const harvestSelected = () =>
     selectedId && enterHarvest(selectedId, selectedTitle, selectedPlace, selectedRow?.targetIds ?? [selectedId]);
 
+  const nameAndPlace = (targetId: string) => {
+    const plant = plan.plantById.get(targetId);
+    const own = plan.bedById.get(plant?.bedId ?? targetId);
+    const bedName = own ? bedLabel(own, lang) : '';
+    return plant
+      ? { target: plantLabel(plant, lang), place: bedName }
+      : { target: bedName || t('removedPlant'), place: own ? t('wholeBed') : '' };
+  };
+
+  const hasPlace = stored.source === 'drive';
+  const loadPhoto = (path: string) => session.photo(path);
   const canEnter = !plan.readOnly && stored.base?.canEdit !== false;
   const save = async (targetId: string, base: HarvestEntry | null, draft: HarvestDraft) => {
     const { speciesKey, speciesName } = desktopSpeciesFor(plan, targetId, lang);
@@ -223,6 +253,75 @@ export function PlanScreen(props: {
     );
     setOpen(null);
   };
+  const saveTrouble = async (targetId: string, base: TroubleEntry | null, draft: TroubleDraft, photo?: StoredPhoto) => {
+    const entry = { id: base?.id ?? crypto.randomUUID(), ...draft };
+    const op = { kind: 'trouble', opId: crypto.randomUUID(), targetId } as const;
+    await session.record(base ? { ...op, type: 'edit', entry, base } : { ...op, type: 'add', entry }, photo);
+    setOpen(null);
+  };
+  const saveNote = async (base: NoteEntry | null, at: Point, draft: NoteDraft, photo?: StoredPhoto) => {
+    const entry: NoteEntry = {
+      id: base?.id ?? crypto.randomUUID(),
+      ...draft,
+      x: at.x,
+      y: at.y,
+      pinId: base ? base.pinId : crypto.randomUUID(),
+    };
+    const op = { kind: 'note', opId: crypto.randomUUID(), targetId: entry.id } as const;
+    await session.record(base ? { ...op, type: 'edit', entry, base } : { ...op, type: 'add', entry }, photo);
+    setOpen(null);
+  };
+  const remover = (what: Removal) => async () => {
+    await session.record({ ...what, type: 'delete', opId: crypto.randomUUID() });
+    setOpen(null);
+  };
+
+  const notes = useMemo(() => noteRows(plan, lang, bedId), [plan, lang, bedId]);
+  const pins = useMemo(
+    () => notes.flatMap(({ note }) => (note.pinId && !note.isHidden ? [{ id: note.id, x: note.x, y: note.y }] : [])),
+    [notes],
+  );
+  const usedNames = useMemo(
+    () => [
+      ...new Set(troublesOf(plan.pestLogs, Object.keys(plan.pestLogs)).map(({ entry }) => entry.name.trim())),
+    ].filter(Boolean),
+    [plan],
+  );
+  const openTrouble = (targetId: string, entry: TroubleEntry | null) => {
+    if (!entry || (canEnter && entry.id)) return setOpen({ sheet: 'trouble', targetId, entry });
+    setOpen({ sheet: 'look', ...troubleText(entry, lang, t), photo: entry.photo });
+  };
+  const openNote = (id: string) => {
+    const row = notes.find(({ note }) => note.id === id);
+    if (!row) return;
+    const { note, place } = row;
+    if (canEnter) setOpen({ sheet: 'note', place, at: note, entry: note });
+    else {
+      const title = note.date ? formatDate(note.date, lang, true) : t('notes');
+      setOpen({ sheet: 'look', title, about: note.text, photo: note.photo });
+    }
+  };
+  const addNoteAt = (at: Point, id: string | null) =>
+    setOpen({ sheet: 'note', place: id ? targetLabel(plan, id, lang) : '', at, entry: null });
+  const noteOnSelected = () => {
+    const at = selectedId && placeOn(plan, selectedId);
+    if (at) addNoteAt(at, selectedId);
+  };
+  const startPlacing = (what: 'trouble' | 'note') => {
+    setSelected(null);
+    setPlacing(what);
+    if (!wide) setTab('plan');
+  };
+  const takePlace = (at: Point, id: string | null) => {
+    if (placing === 'note') addNoteAt(at, id);
+    else if (id) {
+      // Its card then shows what has been entered.
+      setSelected(id);
+      openTrouble(id, null);
+    } else return;
+    setPlacing(null);
+  };
+
   /** The message about a failure would be hidden behind an open sheet. */
   const settle = (action: Promise<void>) =>
     void action.catch((error) => {
@@ -238,6 +337,7 @@ export function PlanScreen(props: {
   const status = statusText(snapshot, t);
   const pressStatus = () => {
     if (attention) setOpen({ sheet: 'attention' });
+    else if (snapshot.wanted && snapshot.status === 'ok') setOpen({ sheet: 'folder', wanted: snapshot.wanted });
     else if (snapshot.status === 'auth') props.onSignIn();
     else setOpen({ sheet: 'sync' });
   };
@@ -271,7 +371,10 @@ export function PlanScreen(props: {
       type="button"
       role="tab"
       aria-selected={tab === name}
-      onClick={() => setTab(name)}
+      onClick={() => {
+        setTab(name);
+        setPlacing(null);
+      }}
     >
       <UiIcon name={name} />
       {t(name)}
@@ -324,23 +427,35 @@ export function PlanScreen(props: {
 
       <div class="stage">
         <main class="pane map" hidden={!wide && tab !== 'plan'}>
-          <div class="legend">
-            <strong>{formatMonth(year, month, lang)}</strong>
-            {species && (
-              <button type="button" onClick={() => setSpecies(null)}>
-                {speciesPlant ? speciesLabel(speciesPlant, lang) : species}
-                <UiIcon name="close" size={16} />
-              </button>
+          <div class={placing ? 'legend placing' : 'legend'} role={placing ? 'status' : undefined}>
+            {placing ? (
+              <>
+                <span>{t(placing === 'note' ? 'tapPlace' : 'tapThing')}</span>
+                <button type="button" onClick={() => setPlacing(null)}>
+                  {t('cancel')}
+                  <UiIcon name="close" size={16} />
+                </button>
+              </>
+            ) : (
+              <>
+                <strong>{formatMonth(year, month, lang)}</strong>
+                {species && (
+                  <button type="button" onClick={() => setSpecies(null)}>
+                    {speciesPlant ? speciesLabel(speciesPlant, lang) : species}
+                    <UiIcon name="close" size={16} />
+                  </button>
+                )}
+                {kinds.map((kind) => (
+                  <span key={kind}>
+                    <i class={`act-${kind}`} />
+                    {activityNames[lang][kind]}
+                  </span>
+                ))}
+              </>
             )}
-            {kinds.map((kind) => (
-              <span key={kind}>
-                <i class={`act-${kind}`} />
-                {activityNames[lang][kind]}
-              </span>
-            ))}
           </div>
-          {dimension === '2d' ? (
-            <PlanView {...picture} />
+          {dimension === '2d' || placing ? (
+            <PlanView {...picture} pins={pins} onPin={openNote} onPlace={placing && takePlace} />
           ) : PlanView3D ? (
             <PlanView3D {...picture} day={middleOfMonth} />
           ) : (
@@ -348,19 +463,21 @@ export function PlanScreen(props: {
               {t('loading3d')}
             </p>
           )}
-          <Switch
-            class="dimension"
-            label={t('view')}
-            value={dimension}
-            onChange={(next) => {
-              setDimension(next);
-              remember('plan', next);
-            }}
-            options={[
-              { key: '2d', text: '2D', label: t('view2d') },
-              { key: '3d', text: '3D', label: t('view3d') },
-            ]}
-          />
+          {!placing && (
+            <Switch
+              class="dimension"
+              label={t('view')}
+              value={dimension}
+              onChange={(next) => {
+                setDimension(next);
+                remember('plan', next);
+              }}
+              options={[
+                { key: '2d', text: '2D', label: t('view2d') },
+                { key: '3d', text: '3D', label: t('view3d') },
+              ]}
+            />
+          )}
           {selectedId && (
             <InfoCard
               plan={plan}
@@ -369,10 +486,14 @@ export function PlanScreen(props: {
               year={year}
               harvested={totalsText(selectedRow ?? { entries: [] }, year, lang)}
               bedIsOpen={bedId !== null}
+              troubles={troubleRows(plan, lang, selectedId).filter(({ entry }) => !entry.resolved)}
               canEnter={canEnter}
               lang={lang}
               t={t}
               onHarvest={harvestSelected}
+              onAddTrouble={() => openTrouble(selectedId, null)}
+              onAddNote={noteOnSelected}
+              onTrouble={({ targetId, entry }) => openTrouble(targetId, entry)}
               onOpenBed={showBed}
               onDetails={() => setDetailed(true)}
               onClose={() => setSelected(null)}
@@ -406,6 +527,18 @@ export function PlanScreen(props: {
                   unit: entry.unit,
                 })
               }
+            />
+          ) : tab === 'journal' ? (
+            <JournalView
+              plan={plan}
+              notes={notes}
+              bedId={bedId}
+              canEnter={canEnter}
+              lang={lang}
+              t={t}
+              onAdd={startPlacing}
+              onTrouble={({ targetId, entry }) => openTrouble(targetId, entry)}
+              onNote={({ note }) => openNote(note.id)}
             />
           ) : showsChart ? (
             <YearView
@@ -448,6 +581,7 @@ export function PlanScreen(props: {
         {!wide && tabButton('plan')}
         {tabButton('calendar')}
         {tabButton('harvest')}
+        {tabButton('journal')}
       </nav>
 
       {selectedPlant && isDetailed && (
@@ -465,6 +599,8 @@ export function PlanScreen(props: {
           onEdit={(targetId, entry) =>
             setOpen({ sheet: 'harvest', title: selectedTitle, place: selectedPlace, targetId, entry, unit: entry.unit })
           }
+          onAddTrouble={() => openTrouble(selectedPlant.id, null)}
+          onTrouble={(entry) => openTrouble(selectedPlant.id, entry)}
           onClose={() => setDetailed(false)}
         />
       )}
@@ -488,7 +624,7 @@ export function PlanScreen(props: {
       {open?.sheet === 'attention' && (
         <AttentionSheet
           snapshot={snapshot}
-          nameOf={nameOf}
+          nameOf={(id) => targetLabel(plan, id, lang)}
           lang={lang}
           t={t}
           onResolve={(conflict, choice) => settle(session.resolve(conflict, choice))}
@@ -508,16 +644,61 @@ export function PlanScreen(props: {
           t={t}
           onSave={(draft) => save(open.targetId, open.entry, draft)}
           onDelete={
-            open.entry
-              ? async () => {
-                  const { targetId, entry } = open;
-                  if (!entry) return;
-                  const opId = crypto.randomUUID();
-                  await session.record({ type: 'delete', opId, targetId, base: entry });
-                  setOpen(null);
-                }
+            open.entry && remover({ targetId: open.targetId, base: open.entry })
+          }
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open?.sheet === 'trouble' && (
+        <TroubleSheet
+          {...nameAndPlace(open.targetId)}
+          entry={open.entry}
+          names={usedNames}
+          today={today}
+          hasPlace={hasPlace}
+          loadPhoto={loadPhoto}
+          lang={lang}
+          t={t}
+          onSave={(draft, photo) => saveTrouble(open.targetId, open.entry, draft, photo)}
+          onDelete={
+            open.entry && remover({ kind: 'trouble', targetId: open.targetId, base: open.entry })
+          }
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open?.sheet === 'note' && (
+        <NoteSheet
+          place={open.place}
+          entry={open.entry}
+          today={today}
+          hasPlace={hasPlace}
+          loadPhoto={loadPhoto}
+          t={t}
+          onSave={(draft, photo) => saveNote(open.entry, open.at, draft, photo)}
+          onDelete={
+            open.entry && !open.entry.isFixed
+              ? remover({ kind: 'note', targetId: open.entry.id, base: open.entry })
               : null
           }
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open?.sheet === 'look' && (
+        <LookSheet {...open} hasPlace={hasPlace} loadPhoto={loadPhoto} t={t} onClose={() => setOpen(null)} />
+      )}
+      {open?.sheet === 'folder' && (
+        <PhotoFolderSheet
+          wanted={open.wanted}
+          t={t}
+          onPick={() => {
+            // Google's dialog would open behind this sheet.
+            setOpen(null);
+            props.onFolder(open.wanted, false);
+          }}
+          onNew={() => {
+            setOpen(null);
+            props.onFolder(open.wanted, true);
+          }}
           onClose={() => setOpen(null)}
         />
       )}

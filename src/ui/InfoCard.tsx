@@ -2,7 +2,9 @@ import { ACTIVITY_KINDS } from '../core/calendar';
 import { bedLabel, plantLabel, speciesLabel, typeLabel } from '../core/names';
 import type { Lang, Plant, PlanModel, Task } from '../core/types';
 import { activityNames, formatRange, type T } from '../i18n';
+import { troubleText } from './details';
 import { UiIcon } from './icons';
+import type { TroubleRow } from './journal';
 
 /** When something has to be done for a plant in the year of these tasks. */
 export function PlantDates({ plant, tasks, lang }: { plant: Plant; tasks: Task[]; lang: Lang }) {
@@ -41,10 +43,15 @@ export function InfoCard(props: {
   /** This year's harvest of the selection, ready to print. */
   harvested: string;
   bedIsOpen: boolean;
+  /** Pests and diseases that are still going on. */
+  troubles: TroubleRow[];
   canEnter: boolean;
   lang: Lang;
   t: T;
   onHarvest: () => void;
+  onAddTrouble: () => void;
+  onAddNote: () => void;
+  onTrouble: (row: TroubleRow) => void;
   onOpenBed: (bedId: string) => void;
   onDetails: () => void;
   onClose: () => void;
@@ -98,18 +105,39 @@ export function InfoCard(props: {
       {plant && <PlantDates plant={plant} tasks={tasks} lang={lang} />}
       {contents.length > 0 && <p>{contents.join(', ')}</p>}
       {harvested && <p>{t('harvest')} {t('yearTotal', { year, total: harvested })}</p>}
-      <div class="actions">
-        {openable && !bedIsOpen && (
-          <button type="button" class="button quiet" onClick={() => props.onOpenBed(openable.id)}>
-            {t('onlyThisBed')}
+      {props.troubles.map((row) => {
+        const { title: name, about } = troubleText(row.entry, lang, t);
+        return (
+          <button key={row.entry.id} type="button" class="alarm" onClick={() => props.onTrouble(row)}>
+            <UiIcon name="trouble" size={20} />
+            <span class="row-main">
+              <strong>{name}</strong>
+              <span class="row-sub">{[row.targetId === selectedId ? '' : row.place, about].filter(Boolean).join(' · ')}</span>
+            </span>
           </button>
-        )}
-        {props.canEnter && (
-          <button type="button" class="button" onClick={props.onHarvest}>
-            {t('addHarvest')}
+        );
+      })}
+      {openable && !bedIsOpen && (
+        <button type="button" class="text-button" onClick={() => props.onOpenBed(openable.id)}>
+          {t('onlyThisBed')}
+        </button>
+      )}
+      {props.canEnter && (
+        <div class="enter">
+          <button type="button" aria-label={t('addHarvest')} onClick={props.onHarvest}>
+            <UiIcon name="harvest" />
+            {t('harvest')}
           </button>
-        )}
-      </div>
+          <button type="button" aria-label={t('addTrouble')} onClick={props.onAddTrouble}>
+            <UiIcon name="trouble" />
+            {t('troubleShort')}
+          </button>
+          <button type="button" aria-label={t('addNote')} onClick={props.onAddNote}>
+            <UiIcon name="note" />
+            {t('notes')}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

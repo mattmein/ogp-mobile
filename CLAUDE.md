@@ -1,8 +1,8 @@
 # ogp-mobile: rules for coding agents
 
 Slim PWA that reads `.ogp` plans of [Open Garden Planner](https://github.com/cofade/open-garden-planner)
-("the desktop"). Read-only layout; the only thing it writes are harvest entries. User-facing texts in
-German and English, code and comments in English.
+("the desktop"). Read-only layout; it writes harvests, pests and diseases, and journal notes with their
+pins. User-facing texts in German and English, code and comments in English.
 
 ## Commands
 
@@ -19,11 +19,11 @@ python tools/plant_looks.py <desktop>     # plant table of the 3D view, and its 
 ## Rules that must hold
 
 1. **Lossless.** Never write a plan through `JSON.stringify`. All writing goes through
-   `src/core/harvest.ts`: it changes only `harvest_logs` and `garden_journal_notes`, keeps unknown
-   keys, number spelling and the version. `metadata.modified` stays as it is: the sync tells desktop
+   `src/core/changes.ts`: it changes only `harvest_logs`, `pest_disease_logs`, `garden_journal_notes` and
+   the `journal_pin` objects, keeps unknown keys, number spelling and the version. `metadata.modified` stays as it is: the sync tells desktop
    saves apart by it. No keys of our own: the desktop drops what it does not know.
-2. **Never write "our copy".** A change is a `HarvestOp` that is replayed on the newest file. It leaves
-   the queue only when the cloud text shows it (`src/cloud/sync.ts`, ADR-002).
+2. **Never write "our copy".** A change is an `Op` that is replayed on the newest file. It leaves the queue
+   only when the cloud text shows it (`src/cloud/sync.ts`, ADR-002). A photo never holds an entry back (ADR-006).
 3. **The desktop decides what a date or a species means.** `src/core/calendar.ts` follows
    `services/task_generator.py`; tests compare with golden data written by the desktop's own code. After
    a desktop change regenerate the fixtures, do not edit them by hand.
@@ -45,10 +45,10 @@ python tools/plant_looks.py <desktop>     # plant table of the 3D view, and its 
 
 | Path | What |
 | --- | --- |
-| `src/core/` | plan model, calendar, geometry, harvest, lossless JSON. No UI, no I/O. |
-| `src/cloud/` | Google sign-in, picker, Drive client, sync |
+| `src/core/` | plan model, calendar, geometry, lossless JSON; `changes.ts` replays entries with one "book" per kind: `harvest`, `troubles`, `notes`. No UI, no I/O. |
+| `src/cloud/` | Google sign-in, picker, Drive client, sync; `photos.ts`: photos and their folders (ADR-006) |
 | `src/store/` | IndexedDB, and `session.ts`: one open plan with its queue; `ledger.ts`: what this device has written; `settings.ts`: its small choices (language, unit, views) |
-| `src/ui/` | Preact components; `rows.ts` holds what the lists show, `details.ts` what the page of a plant shows, `timeline.ts` the time axis and the bars (ADR-005) |
+| `src/ui/` | Preact components; `rows.ts` holds what the lists show, `details.ts` what the page of a plant shows, `journal.ts` pests, diseases and notes, `timeline.ts` the time axis and the bars (ADR-005) |
 | `src/view3d/` | 3D view: `looks`/`heights`/`roofs` (desktop rules), `plants`/`garden` (models), `stage` (three.js) |
 | `src/data/looks.json` | written by `tools/plant_looks.py`; never edit by hand |
 | `src/data/colors.json`, `names.json` | written by `tools/desktop_golden.py`; never edit by hand |

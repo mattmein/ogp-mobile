@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { parsePlan, rawsOf } from '../src/core/plan';
 import type { Lang } from '../src/core/types';
 import { formatSince, translator, wordFor } from '../src/i18n';
-import { plantFacts, troublesOf } from '../src/ui/details';
+import { troublesOf } from '../src/core/troubles';
+import { openFirst, plantFacts, troubleText } from '../src/ui/details';
 
 const TODAY = '2027-07-10';
 const PLANT = 'p1';
@@ -91,11 +92,12 @@ describe('the page of a plant', () => {
       { id: 'b', date: '2026-05-12', entry_type: 'pest', name: '', severity: 'high', treatment: 'Schmierseife', resolved: false },
     ];
     const plan = planWith({}, { pest_disease_logs: { [PLANT]: { target_id: PLANT, records }, other: 3 } });
-    expect(troublesOf(plan, PLANT, 'de', translator('de')).map(({ title, about }) => [title, about])).toEqual([
+    const shown = openFirst(troublesOf(plan.pestLogs, [PLANT])).map(({ entry }) => troubleText(entry, 'de', translator('de')));
+    expect(shown.map(({ title, about }) => [title, about])).toEqual([
       ['Schädling', '12. Mai 2026 · Befall hoch · Schmierseife'],
       ['Apfelschorf', '2. Aug. 2026 · erledigt'],
     ]);
-    expect(troublesOf(plan, 'other', 'de', translator('de'))).toEqual([]);
+    expect(troublesOf(plan.pestLogs, ['other', 'nobody'])).toEqual([]);
   });
 
   it('counts time in the largest unit that says enough', () => {

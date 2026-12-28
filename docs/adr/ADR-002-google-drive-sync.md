@@ -17,7 +17,7 @@ app has no server. Facts that limit the design:
    OAuth BCP advise against this flow where a server exists; here the alternative would be to run one. A
    redirect instead of a pop-up, because pop-ups are unreliable in apps on the iOS home screen.
 2. *Rights:* only `drive.file`. The app sees the files that were picked in Google's dialog, nothing else.
-3. *Changes, not copies:* an entry is stored as an operation (`HarvestOp`) and replayed on the newest
+3. *Changes, not copies:* an entry is stored as an operation (`Op`) and replayed on the newest
    content of the file. An entry has a stable id, so replaying twice does nothing.
 4. *Trust no upload:* right before an upload the file is read again, and the upload is written down on the
    device together with the version it was made from. Afterwards the revision list shows whether somebody
@@ -25,10 +25,10 @@ app has no server. Facts that limit the design:
    leaves the queue only when the content in the cloud shows it. An upload counts as checked only when the
    list reaches up to the current content; until then it stays noted down and the app says "saved, but not
    double-checked". After a week it gives up.
-5. *The newest desktop save stands as a whole.* The app never changes the layout, and it leaves
+5. *The newest desktop save stands as a whole.* The app never changes the layout (a note's pin aside, ADR-006), and it leaves
    `metadata.modified` alone. So every version of the file names the desktop save it goes back to. (Only the
    link to a new season is written without a new time, so it is part of the name.) If an upload of ours has
-   replaced a newer save, that save goes back in full, with the harvest entries added.
+   replaced a newer save, that save goes back in full, with the new entries added.
    Layouts are never merged: a merge brought deleted beds back and doubled grouped objects.
 6. *Ask, do not decide:* if two people changed the same entry, the user chooses. The answer is stored as an
    operation on top of the other change, so it survives a closed app or an expired sign-in.
@@ -47,7 +47,7 @@ app has no server. Facts that limit the design:
     saves that file before the phone is back, both saves cannot stand. The later one does, and the app
     tells the user to look at the older one in Drive's versions. It also says so when the desktop had the
     older one open all along and nothing is missing, because it cannot tell the two apart.
-  - A harvest entry that is deleted or changed while others save, or before a replaced save is back, can
+  - An entry that is deleted or changed while others save, or before a replaced save is back, can
     fall back. The device that did it notices. Nobody notices a change made at the desktop: an entry deleted
     there while a phone still has an upload to check can come back.
   - If somebody puts an old version back by hand while an upload is still to be checked, and that upload

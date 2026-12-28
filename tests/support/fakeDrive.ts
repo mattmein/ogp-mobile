@@ -17,15 +17,19 @@ export interface FakeFile {
   rights: Record<string, 'reader' | 'writer'>;
   /** Picked in the app before (scope `drive.file`). */
   openToApp: boolean;
+  /** Made by this app for this user: nobody else's app sees it. */
+  madeFor?: string;
+  mimeType: string;
   revisions: FakeRevision[];
 }
 export interface FakeRequest {
   user: string;
   method: string;
   url: URL;
-  kind: 'list' | 'meta' | 'download' | 'revisions' | 'revision' | 'update';
+  kind: 'list' | 'meta' | 'download' | 'revisions' | 'revision' | 'update' | 'folder' | 'photo';
   headers: Headers;
   body: string;
+  bytes: Buffer;
 }
 type Failure =
   | { status: number; reason?: string }
@@ -34,6 +38,7 @@ type Failure =
   | 'after';
 
 const md5 = (bytes: Buffer) => createHash('md5').update(bytes).digest('hex');
+const FOLDER = 'application/vnd.google-apps.folder';
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 const refuse = (status: number, reason: string) =>
   json({ error: { code: status, message: reason, errors: [{ reason }] } }, status);
@@ -45,6 +50,8 @@ export class FakeDrive {
   /** Every wait of the clients, in milliseconds. */
   readonly sleeps: number[] = [];
   pageSize = 100;
+  /** Nobody could check whether Google names the folder of a file to an app like this one. */
+  tellsParents = true;
   /** So many requests for the revisions are answered without the newest one. */
   revisionLag = 0;
   /** Runs before the server looks at a request, and before its answer arrives. */
@@ -62,11 +69,28 @@ export class FakeDrive {
       trashed: false,
       rights,
       openToApp: true,
+      mimeType: 'application/octet-stream',
       revisions: [],
     };
     this.files.set(file.id, file);
     this.write(file.id, text, Object.keys(rights)[0] ?? '');
     return file;
+  }
+
+  addFolder(name: string, id: string, parents: string[], rights: FakeFile['rights']): FakeFile {
+    const folder: FakeFile = { id, name, parents, trashed: false, rights, openToApp: false, mimeType: FOLDER, revisions: [] };
+    this.files.set(id, folder);
+    return folder;
+  }
+
+  /** Paths of everything below a folder, as the desktop sees them. */
+  tree(folderId: string): string[] {
+    return [...this.files.values()]
+      .filter((file) => file.parents.includes(folderId) && !file.trashed)
+      .flatMap((file) =>
+        file.mimeType === FOLDER ? this.tree(file.id).map((path) => `${file.name}/${path}`) : [file.name],
+      )
+      .sort();
   }
 
   /** What the desktop's sync folder does: the file is replaced, no questions asked. */
@@ -107,7 +131,8 @@ export class FakeDrive {
       url,
       kind: this.kindOf(method, url),
       headers,
-      body: String(init.body ?? ''),
+      body: typeof init.body === 'string' ? init.body : '',
+      bytes: Buffer.from((init.body as string | Uint8Array | undefined) ?? ''),
     };
     this.log.push(request);
     const failure = this.fail(request);
@@ -124,26 +149,61 @@ export class FakeDrive {
 
   private kindOf(method: string, { pathname, searchParams }: URL): FakeRequest['kind'] {
     if (method === 'PATCH') return 'update';
+    if (method === 'POST') return pathname.startsWith('/upload/') ? 'photo' : 'folder';
     if (pathname.endsWith('/files')) return 'list';
     if (pathname.endsWith('/revisions')) return 'revisions';
     if (pathname.includes('/revisions/')) return 'revision';
     return searchParams.get('alt') === 'media' ? 'download' : 'meta';
   }
 
-  private serve({ user, kind, url, body, headers }: FakeRequest): Response {
+  private isOpen(file: FakeFile, user: string): boolean {
+    return file.openToApp && Boolean(file.rights[user]) && (file.madeFor ?? user) === user;
+  }
+
+  /** A folder, or a picture as one part after its description. */
+  private create({ user, kind, headers, body, bytes }: FakeRequest): Response {
+    let about = body;
+    let content: Buffer | null = null;
+    if (kind === 'photo') {
+      const [, boundary = '?'] = /^multipart\/related; boundary=(.+)$/.exec(headers.get('Content-Type') ?? '') ?? [];
+      const [start, first, second, end] = bytes.toString('latin1').split(`--${boundary}`);
+      if (start !== '' || end !== '--' || !first || !second) return refuse(400, 'badContent');
+      const contentOf = (part: string) => Buffer.from(part.slice(part.indexOf('\r\n\r\n') + 4, -2), 'latin1');
+      about = contentOf(first).toString('utf8');
+      content = contentOf(second);
+    }
+    const { name, mimeType, parents } = JSON.parse(about) as Pick<FakeFile, 'name' | 'mimeType' | 'parents'>;
+    const parent = this.files.get(parents[0] ?? '');
+    if (!parent || parent.trashed || !this.isOpen(parent, user)) return refuse(404, 'notFound');
+    if (parent.rights[user] !== 'writer') return refuse(403, 'insufficientParentPermissions');
+    const id = `made-${++this.ids}`;
+    const rights = { ...parent.rights };
+    this.files.set(id, { id, name, mimeType, parents, rights, trashed: false, openToApp: true, madeFor: user, revisions: [] });
+    if (content) this.write(id, content, user);
+    return json({ id });
+  }
+
+  private serve(request: FakeRequest): Response {
+    const { user, kind, url, body, headers } = request;
     if (!user || this.expired.has(user)) return refuse(401, 'authError');
     if (kind === 'list') {
-      const visible = [...this.files.values()].filter(
-        (file) => file.openToApp && file.rights[user] && !file.trashed,
-      );
+      const q = url.searchParams.get('q') ?? '';
+      const name = /^name = '((?:[^'\\]|\\.)*)' and trashed = false$/.exec(q)?.[1]?.replace(/\\(.)/g, '$1');
+      const isPlans = q === "trashed = false and mimeType != 'image/jpeg'";
+      if (name === undefined && !isPlans) return refuse(400, 'invalid');
+      const visible = [...this.files.values()]
+        .filter((file) => this.isOpen(file, user) && !file.trashed)
+        .filter((file) => (isPlans ? file.mimeType !== 'image/jpeg' : file.name === name));
       return this.page(url, 'files', visible.map((file) => this.meta(file, user)));
     }
+    if (kind === 'folder' || kind === 'photo') return this.create(request);
     const [, , , , id = '', , revisionId = ''] = url.pathname
       .replace('/upload/', '/')
       .split('/')
       .map(decodeURIComponent);
     const file = this.files.get(id);
-    if (!file?.openToApp || !file.rights[user]) return refuse(404, 'notFound');
+    // Reports say that a picked folder can be written into, but not looked up.
+    if (!file || file.mimeType === FOLDER || !this.isOpen(file, user)) return refuse(404, 'notFound');
     switch (kind) {
       case 'meta':
         return json(this.meta(file, user));
@@ -184,15 +244,19 @@ export class FakeDrive {
   }
 
   private meta(file: FakeFile, user: string) {
+    const { id, name, mimeType, parents, trashed } = file;
+    if (mimeType === FOLDER) return { id, name, mimeType, parents, trashed };
     const head = this.head(file);
     const canEdit = file.rights[user] === 'writer';
     return {
-      id: file.id,
-      name: file.name,
+      id,
+      name,
+      mimeType,
+      parents: this.tellsParents ? parents : undefined,
       headRevisionId: head.id,
       md5Checksum: md5(head.bytes),
       modifiedTime: head.modifiedTime,
-      trashed: file.trashed,
+      trashed,
       capabilities: { canEdit, canModifyContent: canEdit },
       lastModifyingUser: { displayName: head.user },
     };

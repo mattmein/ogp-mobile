@@ -13,6 +13,7 @@
   --plan-shrub: #c6d9b0;
   --plan-perennial: #d3e2b8;
   --plan-line: #a79f90;
+  --plan-pin: #f2d271;
   --ink: #38423a;
   --muted: #6b756a;
   --act-indoor_sow: #c7b8e0;
@@ -213,6 +214,17 @@ canvas.pv-canvas:focus-visible {
   text-anchor: start;
   fill: var(--muted);
   stroke-opacity: 0.6;
+}
+
+/* --- notes of the journal ----------------------------------------------------------- */
+.pv-pin path {
+  fill: var(--plan-pin);
+  stroke: var(--ink);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+.pv-canvas .pv-pin circle {
+  fill: var(--ink);
 }
 
 /* --- controls ---------------------------------------------------------------------- */

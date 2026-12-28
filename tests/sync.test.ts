@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { syncPlan, type SyncDrive } from '../src/cloud/sync';
-import { applyOps, desktopSave, recordId, sameEntry } from '../src/core/harvest';
-import type { HarvestEntry, HarvestOp } from '../src/core/types';
+import { allEntries, applyOps, desktopSave, recordId, sameEntry } from '../src/core/changes';
+import { parsePlan } from '../src/core/plan';
+import type { HarvestEntry, HarvestOp, Op } from '../src/core/types';
 import type { StoredPlan } from '../src/store/db';
 import { findUndone, redo } from '../src/store/ledger';
 import { afterSync } from '../src/store/session';
@@ -98,16 +99,14 @@ class Phone {
     };
   }
 
-  enter(...ops: HarvestOp[]): this {
+  enter(...ops: Op[]): this {
     this.stored = { ...this.stored, ops: [...this.stored.ops, ...ops] };
     return this;
   }
 
   get undone() {
     const { written, baseText, ops } = this.stored;
-    // The file leaves out what is empty.
-    const entries = entriesIn(baseText).map((e): [string, HarvestEntry] => [e.id, { ...entry(e.id), ...e }]);
-    return findUndone(written, new Map(entries), new Set(ops.map(recordId)));
+    return findUndone(written, allEntries(parsePlan(baseText)), new Set(ops.map(recordId)));
   }
 
   /** `diesAfter`: the app is closed after so many answers; only what is stored is kept. */
@@ -773,7 +772,7 @@ it('leaves two changes to one entry to the user; everything else goes through', 
 
 describe('what the desktop has overwritten', () => {
   /** The desktop had the plan open all along. */
-  const overwrite = async (first: HarvestOp[], then: HarvestOp[]) => {
+  const overwrite = async (first: Op[], then: Op[]) => {
     const all = await garden();
     if (first.length) await all.anna.enter(...first).sync();
     const opened = all.cloud();
@@ -784,6 +783,26 @@ describe('what the desktop has overwritten', () => {
     return all;
   };
 
+  it('notices troubles and notes, too', async () => {
+    const trouble: Op = {
+      kind: 'trouble', type: 'add', opId: 't', targetId: 'bed',
+      entry: { id: 't', date: '2027-07-10', what: 'pest', name: 'Läuse', severity: 'low', treatment: '', notes: '', resolved: false, photo: null },
+    };
+    const note: Op = {
+      kind: 'note', type: 'add', opId: 'n', targetId: 'n',
+      entry: { id: 'n', date: '2027-07-10', text: 'Hummeln', photo: null, x: 1, y: 2, pinId: 'pin' },
+    };
+    const { anna, cloud } = await overwrite([], [trouble, note]);
+    expect(itemsIn(cloud())).toEqual(['bed', 'apple']);
+    expect(anna.undone.map(({ item }) => [item.kind, item.id])).toEqual([['trouble', 't'], ['note', 'n']]);
+    await anna.enter(...anna.undone.map(redo)).sync();
+    const { pest_disease_logs, garden_journal_notes } = JSON.parse(cloud());
+    expect(pest_disease_logs.bed.records).toMatchObject([{ name: 'Läuse' }]);
+    expect(garden_journal_notes.n).toMatchObject({ text: 'Hummeln' });
+    expect(itemsIn(cloud())).toEqual(['bed', 'apple', 'pin']);
+    expect(anna.undone).toEqual([]);
+  });
+
   it.each([
     ['a new entry', [], [add('a')], null, 1],
     ['a corrected entry', [add('a')], [edit('a', 1, 2)], 1, 2],
@@ -791,7 +810,7 @@ describe('what the desktop has overwritten', () => {
     ['a deleted entry', [add('a')], [remove('a')], 1, undefined],
   ] as const)('%s: noticed, and done again if wanted', async (_, first, then, found, wanted) => {
     const { anna, cloud } = await overwrite([...first], [...then]);
-    expect(anna.undone.map(({ current }) => current?.quantity ?? null)).toEqual([found]);
+    expect(anna.undone.map(({ current }) => (current as HarvestEntry | null)?.quantity ?? null)).toEqual([found]);
     await anna.enter(...anna.undone.map(redo)).sync();
     expect(quantityIn(cloud(), 'a')).toBe(wanted);
     expect(itemsIn(cloud())).toEqual(['bed', 'apple']);
@@ -968,7 +987,7 @@ describe('devices and a desktop that save at the same time', () => {
       for (const { stored, undone, user } of phones) {
         for (const { id, entry: wanted } of stored.written) {
           const found = entriesIn(text).find((e) => e.id === id);
-          const isThere = wanted ? !!found && sameEntry({ ...entry(id), ...found }, wanted) : !found;
+          const isThere = wanted ? !!found && sameEntry(undefined, { ...entry(id), ...found }, wanted) : !found;
           const isKnown = isThere || decided.has(id) || undone.some(({ item }) => item.id === id);
           expect(isKnown, `seed ${seed}: ${user} knows nothing of ${id}`).toBe(true);
         }

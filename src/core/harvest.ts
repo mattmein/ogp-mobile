@@ -1,17 +1,22 @@
-/** Harvest entries: reading them, and replaying the app's changes onto a plan's text. */
-import type { HarvestEntry, HarvestOp, Lang, OpResult, PlanModel } from './types';
-import {
-  jObject,
-  JNumber,
-  parseLossless,
-  pyFloat,
-  stringifyLossless,
-  toValue,
-  type JNode,
-  type JObject,
-} from './lossless';
+/** Harvest entries (desktop: models/harvest_log): their words, reading and writing them. */
+import { jObject, pyFloat } from './lossless';
 import { typeLabel } from './names';
-import { isDict, isNewerVersion, PlanFormatError } from './plan';
+import {
+  adoptRecords,
+  appendRecord,
+  asRecord,
+  type Book,
+  changeFields,
+  childObject,
+  ensureObject,
+  type Fields,
+  findRecord,
+  readRecords,
+  recordIds,
+  recordsOf,
+  str,
+} from './records';
+import type { HarvestEntry, HarvestOp, Lang, PlanModel } from './types';
 
 // -- words -----------------------------------------------------------------------
 
@@ -47,8 +52,6 @@ export function harvestNoteText(
 
 // -- reading ---------------------------------------------------------------------
 
-const str = (value: unknown): string => (typeof value === 'string' ? value : '');
-
 /** Desktop: HarvestRecord.from_dict — a missing or odd field falls back, never throws. */
 function readEntry(raw: Record<string, unknown>): HarvestEntry {
   const quantity = str(raw.quantity).trim() ? Number(raw.quantity) : raw.quantity;
@@ -64,22 +67,8 @@ function readEntry(raw: Record<string, unknown>): HarvestEntry {
 }
 
 /** The entries of these plants or beds, newest first; equal dates: the later added first. */
-export function entriesOf(
-  harvestLogs: Record<string, unknown>,
-  targetIds: Iterable<string>,
-): { targetId: string; entry: HarvestEntry }[] {
-  const rows: { targetId: string; entry: HarvestEntry }[] = [];
-  for (const targetId of new Set(targetIds)) {
-    const history = harvestLogs[targetId];
-    if (!isDict(history) || !Array.isArray(history.records)) continue;
-    for (const raw of history.records) {
-      if (isDict(raw)) rows.push({ targetId, entry: readEntry(raw) });
-    }
-  }
-  return rows.reverse().sort((a, b) => compare(b.entry.date, a.entry.date));
-}
-
-const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+export const entriesOf = (harvestLogs: Record<string, unknown>, targetIds: Iterable<string>) =>
+  readRecords(harvestLogs, targetIds, readEntry);
 
 // -- where an entry belongs --------------------------------------------------------
 
@@ -107,232 +96,69 @@ export function desktopSpeciesFor(plan: PlanModel, targetId: string, lang: Lang)
 
 // -- writing ---------------------------------------------------------------------
 
-/** The text must not be written to. Nothing is repaired: the file stays as it is. */
-export class PlanWriteError extends PlanFormatError {
-  constructor(readonly code: 'not-json' | 'not-a-plan' | 'newer-version' | 'bad-harvest-data') {
-    super(code);
-  }
-}
-
-/** Entry field (same name in the file) → its node; the desktop omits an empty text. */
-const FIELDS = {
-  date: (entry: HarvestEntry) => entry.date,
-  quantity: (entry: HarvestEntry) => pyFloat(entry.quantity),
-  unit: (entry: HarvestEntry) => entry.unit,
-  quality: (entry: HarvestEntry) => entry.quality || undefined,
-  notes: (entry: HarvestEntry) => entry.notes || undefined,
-};
-const FIELD_NAMES = Object.keys(FIELDS) as (keyof typeof FIELDS)[];
+const LOGS = 'harvest_logs';
+const NOTES = 'garden_journal_notes';
 
 /**
  * The note link does not count: the desktop cuts it when a new season starts, which is
  * no change a gardener could decide about.
  */
-export const sameEntry = (a: HarvestEntry, b: HarvestEntry): boolean =>
-  FIELD_NAMES.every((name) => a[name] === b[name]);
+const fields = (entry: HarvestEntry): Fields => ({
+  date: entry.date,
+  quantity: pyFloat(entry.quantity),
+  unit: entry.unit,
+  quality: entry.quality || undefined,
+  notes: entry.notes || undefined,
+});
 
-function childObject(parent: JObject, key: string): JObject | undefined {
-  const node = parent.get(key);
-  if (node === undefined || node instanceof Map) return node;
-  throw new PlanWriteError('bad-harvest-data');
-}
+/** Desktop: AddHarvestRecordCommand, EditHarvestRecordCommand, DeleteHarvestRecordCommand. */
+export const harvestBook: Book<HarvestOp> = {
+  read: readEntry,
+  fields,
+  find: (root, targetId, id) => findRecord(root, LOGS, targetId, id),
+  add(root, { targetId, entry, noteText, speciesKey, speciesName }) {
+    const noteId = entry.journalNoteId || undefined;
+    const record = jObject({ id: entry.id, ...fields(entry), journal_note_id: noteId });
+    const history = appendRecord(root, LOGS, targetId, record);
+    if (speciesKey) history.set('species_key', speciesKey);
+    if (speciesName) history.set('species_name', speciesName);
+    if (!noteId) return;
+    ensureObject(root, NOTES).set(
+      noteId,
+      jObject({
+        id: noteId,
+        date: entry.date,
+        text: noteText,
+        scene_x: pyFloat(0),
+        scene_y: pyFloat(0),
+        tags: ['harvest'],
+      }),
+    );
+  },
+  edit(root, record, { entry, noteText }) {
+    const before = readEntry(asRecord(record));
+    changeFields(record, fields(before), fields(entry));
+    const note = before.journalNoteId ? childObject(root, NOTES)?.get(before.journalNoteId) : undefined;
+    if (note instanceof Map) note.set('date', entry.date).set('text', noteText);
+  },
+  remove(root, targetId, record) {
+    const logs = ensureObject(root, LOGS);
+    const history = ensureObject(logs, targetId);
+    const rest = recordsOf(history).filter((other) => other !== record);
+    if (rest.length) history.set('records', rest);
+    else logs.delete(targetId);
+    if (!logs.size) root.delete(LOGS);
 
-function ensureObject(parent: JObject, key: string, create = (): JObject => new Map()): JObject {
-  const node = childObject(parent, key) ?? create();
-  parent.set(key, node);
-  return node;
-}
-
-function recordsOf(history: JObject): JNode[] {
-  const records = history.get('records') ?? [];
-  if (Array.isArray(records)) return records;
-  throw new PlanWriteError('bad-harvest-data');
-}
-
-function readRoot(text: string): JObject {
-  let root: JNode;
-  try {
-    root = parseLossless(text);
-  } catch {
-    throw new PlanWriteError('not-json');
-  }
-  if (!(root instanceof Map) || !Array.isArray(root.get('objects'))) {
-    throw new PlanWriteError('not-a-plan');
-  }
-  const version = root.get('version');
-  // The desktop reads the version with str(), so a bare number counts as well.
-  if (isNewerVersion(version instanceof JNumber ? version.lexeme : str(version))) {
-    throw new PlanWriteError('newer-version');
-  }
-  childObject(root, 'harvest_logs');
-  childObject(root, 'garden_journal_notes');
-  return root;
-}
-
-function findRecord(root: JObject, targetId: string, id: string): JObject | undefined {
-  const logs = childObject(root, 'harvest_logs');
-  const history = logs && childObject(logs, targetId);
-  return (history ? recordsOf(history) : []).find(
-    (record): record is JObject => record instanceof Map && record.get('id') === id,
-  );
-}
-
-function addRecord(
-  root: JObject,
-  { targetId, entry, noteText }: { targetId: string; entry: HarvestEntry; noteText: string },
-  species: Species,
-): void {
-  const logs = ensureObject(root, 'harvest_logs');
-  const history = ensureObject(logs, targetId, () => jObject({ target_id: targetId, records: [] }));
-  const noteId = entry.journalNoteId || undefined;
-  const record = jObject({
-    id: entry.id,
-    date: FIELDS.date(entry),
-    quantity: FIELDS.quantity(entry),
-    unit: FIELDS.unit(entry),
-    quality: FIELDS.quality(entry),
-    notes: FIELDS.notes(entry),
-    journal_note_id: noteId,
-  });
-  history.set('records', [...recordsOf(history), record]);
-  if (species.speciesKey) history.set('species_key', species.speciesKey);
-  if (species.speciesName) history.set('species_name', species.speciesName);
-  if (!noteId) return;
-  ensureObject(root, 'garden_journal_notes').set(
-    noteId,
-    jObject({
-      id: noteId,
-      date: entry.date,
-      text: noteText,
-      scene_x: pyFloat(0),
-      scene_y: pyFloat(0),
-      tags: ['harvest'],
-    }),
-  );
-}
-
-function editRecord(root: JObject, record: JObject, entry: HarvestEntry, noteText: string): void {
-  const before = readEntry(toValue(record) as Record<string, unknown>);
-  for (const name of FIELD_NAMES) {
-    if (before[name] === entry[name]) continue;
-    const node = FIELDS[name](entry);
-    if (node === undefined) record.delete(name);
-    else record.set(name, node);
-  }
-  const notes = childObject(root, 'garden_journal_notes');
-  const note = before.journalNoteId ? notes?.get(before.journalNoteId) : undefined;
-  if (note instanceof Map) note.set('date', entry.date).set('text', noteText);
-}
-
-function deleteRecord(root: JObject, targetId: string, record: JObject): void {
-  const logs = ensureObject(root, 'harvest_logs');
-  const history = ensureObject(logs, targetId);
-  const rest = recordsOf(history).filter((other) => other !== record);
-  if (rest.length) history.set('records', rest);
-  else logs.delete(targetId);
-  if (!logs.size) root.delete('harvest_logs');
-
-  const notes = childObject(root, 'garden_journal_notes');
-  if (notes?.delete(str(record.get('journal_note_id'))) && !notes.size) {
-    root.delete('garden_journal_notes');
-  }
-}
-
-export const recordId = (op: HarvestOp): string => (op.type === 'delete' ? op.base.id : op.entry.id);
-
-/** Does the file already say what this change wants? */
-function isDone(op: HarvestOp, current: HarvestEntry | null): boolean {
-  if (op.type === 'delete') return current === null;
-  return current !== null && (op.type === 'add' || sameEntry(current, op.entry));
-}
-
-/**
- * Repeats the app's changes on the newest text of the plan (desktop: Add-, Edit- and
- * DeleteHarvestRecordCommand). Everything else in the file keeps its text, also
- * `metadata.modified`: it names the desktop's last save (see `desktopSave`). When no
- * change was applied, `text` is the input itself. Throws `PlanWriteError` for a text the
- * app must not write to; without changes there is nothing to refuse, so a plan of a newer
- * desktop can still be shown.
- */
-export function applyOps(text: string, ops: HarvestOp[]): { text: string; results: OpResult[] } {
-  if (!ops.length) return { text, results: [] };
-  const root = readRoot(text);
-
-  const apply = (op: HarvestOp, index: number): OpResult => {
-    const { opId, targetId } = op;
-    const id = recordId(op);
-    const record = findRecord(root, targetId, id);
-    const current = record ? readEntry(toValue(record) as Record<string, unknown>) : null;
-
-    // Later changes to the same entry count, too: when the answer to an upload got lost,
-    // the file already holds the end of the queue and its first step is no conflict.
-    const done = ops
-      .slice(index)
-      .some((o) => o.targetId === targetId && recordId(o) === id && isDone(o, current));
-    if (done) return { opId, outcome: 'already' };
-
-    if (op.type === 'add') {
-      addRecord(root, op, op);
-      return { opId, outcome: 'applied' };
-    }
-    if (!record || !current || !sameEntry(current, op.base)) {
-      return { opId, outcome: 'conflict', current };
-    }
-    if (op.type === 'delete') deleteRecord(root, targetId, record);
-    else editRecord(root, record, op.entry, op.noteText);
-    return { opId, outcome: 'applied' };
-  };
-
-  const results = ops.map(apply);
-  const isChanged = results.some((result) => result.outcome === 'applied');
-  return { text: isChanged ? stringifyLossless(root) : text, results };
-}
-
-// -- two versions of one plan --------------------------------------------------------
-
-/**
- * Names the desktop save a text goes back to: the desktop writes the time in
- * microseconds with every save, and this app leaves it alone. Only when it starts a new
- * season, it adds the link to the old file without a new time. Two texts with the same
- * name differ in harvest entries only. Null when the text does not say.
- */
-export function desktopSave(text: string): string | null {
-  const { metadata, linked_seasons: seasons } = JSON.parse(text) as Record<string, unknown>;
-  const time = isDict(metadata) ? str(metadata.modified) : '';
-  if (!time) return null;
-  return seasons ? `${time} ${JSON.stringify(seasons)}` : time;
-}
-
-/** `text` with the entries that `others` have and `before` did not, each as it is. */
-export function adoptEntries(text: string, before: string, others: string[]): string {
-  const root = readRoot(text);
-  const known = new Set([before, text].flatMap((version) => entryIds(readRoot(version))));
-  let isChanged = false;
-  for (const other of others.map(readRoot)) {
-    const notes = childObject(other, 'garden_journal_notes');
-    for (const [targetId, history] of childObject(other, 'harvest_logs') ?? []) {
-      if (!(history instanceof Map)) continue;
-      for (const record of recordsOf(history)) {
-        const id = record instanceof Map ? record.get('id') : null;
-        if (!(record instanceof Map) || typeof id !== 'string' || known.has(id)) continue;
-        known.add(id);
-        isChanged = true;
-        const own = ensureObject(ensureObject(root, 'harvest_logs'), targetId, () =>
-          new Map(history).set('records', []),
-        );
-        own.set('records', [...recordsOf(own), record]);
-        const noteId = str(record.get('journal_note_id'));
-        const note = notes?.get(noteId);
-        if (note) ensureObject(root, 'garden_journal_notes').set(noteId, note);
-      }
-    }
-  }
-  return isChanged ? stringifyLossless(root) : text;
-}
-
-const entryIds = (root: JObject): unknown[] =>
-  [...(childObject(root, 'harvest_logs')?.values() ?? [])].flatMap((history) =>
-    history instanceof Map
-      ? recordsOf(history).map((record) => (record instanceof Map ? record.get('id') : null))
-      : [],
-  );
+    const notes = childObject(root, NOTES);
+    if (notes?.delete(str(record.get('journal_note_id'))) && !notes.size) root.delete(NOTES);
+  },
+  ids: (root) => recordIds(root, LOGS),
+  adopt(root, other, known) {
+    const notes = childObject(other, NOTES);
+    adoptRecords(root, other, LOGS, known, (record) => {
+      const noteId = str(record.get('journal_note_id'));
+      const note = notes?.get(noteId);
+      if (note) ensureObject(root, NOTES).set(noteId, note);
+    });
+  },
+};
