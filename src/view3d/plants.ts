@@ -832,7 +832,9 @@ export const slimmest = (look: Look): number => (look.shape === 'columnar' ? 10 
 /** One plant of radius 1 and height `h`; `variant` changes its small irregularities. */
 export function buildPlant(look: Look, season: Season, h: number, variant: number): Mesh {
   const tones = (name: string | undefined) => (palettes[name ?? ''] ?? palettes.fresh ?? ['#4a7a3a', '#6a9a4a', '#a0c878']).map((c) => soft(c));
-  const [summer, autumn] = [tones(look.leaf), tones(look.autumn ?? look.leaf)];
+  const given = look.tint ? new Color(look.tint) : null;
+  const summer = given ? [shade(given, 0.7), given, mix(given, WHITE, 0.25)] : tones(look.leaf);
+  const autumn = look.autumn ? tones(look.autumn) : summer;
   const tone = (i: number) => mix(summer[i] ?? CREAM, autumn[i] ?? CREAM, season.autumn);
   const plant: Plant = {
     m: new Mesh(), h, look, season, rand: random(variant * 7919 + 17),

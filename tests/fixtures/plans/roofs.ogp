@@ -1,0 +1,497 @@
+{
+  "version": "1.4",
+  "metadata": {
+    "modified": "2026-12-28T00:00:00+00:00"
+  },
+  "canvas": {
+    "width": 5600.0,
+    "height": 3600.0
+  },
+  "layers": [],
+  "objects": [
+    {
+      "item_id": "00000000-0000-4000-8000-000000000001",
+      "object_type": "TOOL_SHED",
+      "name": "TOOL_SHED 1",
+      "metadata": {
+        "roof_style": "shed"
+      },
+      "rotation_angle": 0.0,
+      "stack_order": 1024,
+      "fill_color": "#ffa0825a",
+      "stroke_color": "#ff644b2d",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 200.0,
+      "y": 200.0,
+      "width": 400.0,
+      "height": 300.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000002",
+      "object_type": "GARAGE_SHED",
+      "name": "GARAGE_SHED 2",
+      "metadata": {
+        "roof_style": "shed",
+        "roof_pitch_deg": 12.0
+      },
+      "rotation_angle": 0.0,
+      "stack_order": 2048,
+      "fill_color": "#ffa9a9a9",
+      "stroke_color": "#ff696969",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 1100.0,
+      "y": 200.0,
+      "width": 300.0,
+      "height": 500.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000003",
+      "object_type": "HOUSE",
+      "name": "HOUSE 3",
+      "metadata": {
+        "roof_style": "shed",
+        "roof_pitch_deg": 8.0,
+        "roof_overhang_cm": 60.0,
+        "object_height_cm": 450.0
+      },
+      "rotation_angle": 0.0,
+      "stack_order": 3072,
+      "fill_color": "#ffb25a3e",
+      "stroke_color": "#ff8b5a2b",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 2000.0,
+      "y": 200.0,
+      "width": 600.0,
+      "height": 500.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000004",
+      "object_type": "TOOL_SHED",
+      "name": "TOOL_SHED 4",
+      "metadata": {
+        "roof_style": "shed"
+      },
+      "rotation_angle": 30.0,
+      "stack_order": 4096,
+      "fill_color": "#ffa0825a",
+      "stroke_color": "#ff644b2d",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 2900.0,
+      "y": 200.0,
+      "width": 400.0,
+      "height": 300.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000005",
+      "object_type": "GARAGE_SHED",
+      "name": "GARAGE_SHED 5",
+      "metadata": {
+        "roof_style": "shed",
+        "roof_pitch_deg": 12.0
+      },
+      "rotation_angle": 30.0,
+      "stack_order": 5120,
+      "fill_color": "#ffa9a9a9",
+      "stroke_color": "#ff696969",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 3800.0,
+      "y": 200.0,
+      "width": 300.0,
+      "height": 500.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000006",
+      "object_type": "HOUSE",
+      "name": "HOUSE 6",
+      "metadata": {
+        "roof_style": "shed",
+        "roof_pitch_deg": 8.0,
+        "roof_overhang_cm": 60.0,
+        "object_height_cm": 450.0
+      },
+      "rotation_angle": 30.0,
+      "stack_order": 6144,
+      "fill_color": "#ffb25a3e",
+      "stroke_color": "#ff8b5a2b",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 4700.0,
+      "y": 200.0,
+      "width": 600.0,
+      "height": 500.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000007",
+      "object_type": "TOOL_SHED",
+      "name": "TOOL_SHED 7",
+      "metadata": {
+        "roof_style": "shed"
+      },
+      "rotation_angle": 180.0,
+      "stack_order": 7168,
+      "fill_color": "#ffa0825a",
+      "stroke_color": "#ff644b2d",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 200.0,
+      "y": 1000.0,
+      "width": 400.0,
+      "height": 300.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000008",
+      "object_type": "GARAGE_SHED",
+      "name": "GARAGE_SHED 8",
+      "metadata": {
+        "roof_style": "shed",
+        "roof_pitch_deg": 12.0
+      },
+      "rotation_angle": 180.0,
+      "stack_order": 8192,
+      "fill_color": "#ffa9a9a9",
+      "stroke_color": "#ff696969",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 1100.0,
+      "y": 1000.0,
+      "width": 300.0,
+      "height": 500.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000009",
+      "object_type": "HOUSE",
+      "name": "HOUSE 9",
+      "metadata": {
+        "roof_style": "shed",
+        "roof_pitch_deg": 8.0,
+        "roof_overhang_cm": 60.0,
+        "object_height_cm": 450.0
+      },
+      "rotation_angle": 180.0,
+      "stack_order": 9216,
+      "fill_color": "#ffb25a3e",
+      "stroke_color": "#ff8b5a2b",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 2000.0,
+      "y": 1000.0,
+      "width": 600.0,
+      "height": 500.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000010",
+      "object_type": "TOOL_SHED",
+      "name": "TOOL_SHED 10",
+      "metadata": {
+        "roof_style": "shed",
+        "roof_pitch_deg": 60.0,
+        "roof_overhang_cm": 150.0,
+        "object_height_cm": 200.0
+      },
+      "rotation_angle": 0.0,
+      "stack_order": 10240,
+      "fill_color": "#ffa0825a",
+      "stroke_color": "#ff644b2d",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 2900.0,
+      "y": 1000.0,
+      "width": 300.0,
+      "height": 200.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000011",
+      "object_type": "TOOL_SHED",
+      "name": "TOOL_SHED 11",
+      "metadata": {},
+      "rotation_angle": 0.0,
+      "stack_order": 11264,
+      "fill_color": "#ffa0825a",
+      "stroke_color": "#ff644b2d",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 3800.0,
+      "y": 1000.0,
+      "width": 200.0,
+      "height": 300.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000012",
+      "object_type": "TOOL_SHED",
+      "name": "TOOL_SHED 12",
+      "metadata": {
+        "roof_overhang_cm": 0.0
+      },
+      "rotation_angle": 20.0,
+      "stack_order": 12288,
+      "fill_color": "#ffa0825a",
+      "stroke_color": "#ff644b2d",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 4700.0,
+      "y": 1000.0,
+      "width": 400.0,
+      "height": 200.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000013",
+      "object_type": "GARAGE_SHED",
+      "name": "GARAGE_SHED 13",
+      "metadata": {},
+      "rotation_angle": 20.0,
+      "stack_order": 13312,
+      "fill_color": "#ffa9a9a9",
+      "stroke_color": "#ff696969",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 200.0,
+      "y": 1800.0,
+      "width": 300.0,
+      "height": 600.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000014",
+      "object_type": "GARAGE_SHED",
+      "name": "GARAGE_SHED 14",
+      "metadata": {
+        "roof_style": "flat"
+      },
+      "rotation_angle": 0.0,
+      "stack_order": 14336,
+      "fill_color": "#ff3d6b8c",
+      "stroke_color": "#ff696969",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 1100.0,
+      "y": 1800.0,
+      "width": 400.0,
+      "height": 300.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000015",
+      "object_type": "GARAGE_SHED",
+      "name": "GARAGE_SHED 15",
+      "metadata": {
+        "roof_style": "hip",
+        "roof_pitch_deg": 30.0
+      },
+      "rotation_angle": 45.0,
+      "stack_order": 15360,
+      "fill_color": "#ffa9a9a9",
+      "stroke_color": "#ff696969",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 2000.0,
+      "y": 1800.0,
+      "width": 600.0,
+      "height": 300.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000016",
+      "object_type": "HOUSE",
+      "name": "HOUSE 16",
+      "metadata": {},
+      "rotation_angle": 0.0,
+      "stack_order": 16384,
+      "fill_color": "#ffb25a3e",
+      "stroke_color": "#ff8b5a2b",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 2900.0,
+      "y": 1800.0,
+      "width": 600.0,
+      "height": 500.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000017",
+      "object_type": "HOUSE",
+      "name": "HOUSE 17",
+      "metadata": {
+        "roof_style": "gable",
+        "roof_pitch_deg": 25.0
+      },
+      "rotation_angle": 0.0,
+      "stack_order": 17408,
+      "fill_color": "#ffb25a3e",
+      "stroke_color": "#ff8b5a2b",
+      "stroke_width": 2.0,
+      "type": "rectangle",
+      "x": 3800.0,
+      "y": 1800.0,
+      "width": 600.0,
+      "height": 500.0
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000018",
+      "object_type": "HOUSE",
+      "name": "HOUSE 18",
+      "metadata": {
+        "roof_style": "shed",
+        "roof_pitch_deg": 15.0
+      },
+      "rotation_angle": 0.0,
+      "stack_order": 18432,
+      "fill_color": "#ffb25a3e",
+      "stroke_color": "#ff8b5a2b",
+      "stroke_width": 2.0,
+      "type": "polygon",
+      "points": [
+        {
+          "x": 4700.0,
+          "y": 1800.0
+        },
+        {
+          "x": 5300.0,
+          "y": 1800.0
+        },
+        {
+          "x": 5300.0,
+          "y": 2100.0
+        },
+        {
+          "x": 5000.0,
+          "y": 2100.0
+        },
+        {
+          "x": 5000.0,
+          "y": 2350.0
+        },
+        {
+          "x": 4700.0,
+          "y": 2350.0
+        }
+      ]
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000019",
+      "object_type": "HOUSE",
+      "name": "HOUSE 19",
+      "metadata": {
+        "roof_style": "hip"
+      },
+      "rotation_angle": 0.0,
+      "stack_order": 19456,
+      "fill_color": "#ffb25a3e",
+      "stroke_color": "#ff8b5a2b",
+      "stroke_width": 2.0,
+      "type": "polygon",
+      "points": [
+        {
+          "x": 200.0,
+          "y": 2600.0
+        },
+        {
+          "x": 800.0,
+          "y": 2600.0
+        },
+        {
+          "x": 800.0,
+          "y": 2900.0
+        },
+        {
+          "x": 500.0,
+          "y": 2900.0
+        },
+        {
+          "x": 500.0,
+          "y": 3150.0
+        },
+        {
+          "x": 200.0,
+          "y": 3150.0
+        }
+      ]
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000020",
+      "object_type": "HOUSE",
+      "name": "HOUSE 20",
+      "metadata": {
+        "roof_style": "hip",
+        "roof_pitch_deg": 35.0
+      },
+      "rotation_angle": 0.0,
+      "stack_order": 20480,
+      "fill_color": "#ff44546a",
+      "stroke_color": "#ff8b5a2b",
+      "stroke_width": 2.0,
+      "type": "polygon",
+      "points": [
+        {
+          "x": 1100.0,
+          "y": 2600.0
+        },
+        {
+          "x": 1700.0,
+          "y": 2680.0
+        },
+        {
+          "x": 1660.0,
+          "y": 3020.0
+        },
+        {
+          "x": 1160.0,
+          "y": 2980.0
+        }
+      ]
+    },
+    {
+      "item_id": "00000000-0000-4000-8000-000000000021",
+      "object_type": "HOUSE",
+      "name": "HOUSE 21",
+      "metadata": {
+        "ridge_item_id": "00000000-0000-4000-8000-000000000900"
+      },
+      "rotation_angle": 0.0,
+      "stack_order": 21504,
+      "fill_color": "#ffb25a3e",
+      "stroke_color": "#ff8b5a2b",
+      "stroke_width": 2.0,
+      "type": "polygon",
+      "points": [
+        {
+          "x": 2000.0,
+          "y": 2600.0
+        },
+        {
+          "x": 2600.0,
+          "y": 2680.0
+        },
+        {
+          "x": 2560.0,
+          "y": 3020.0
+        },
+        {
+          "x": 2060.0,
+          "y": 2980.0
+        }
+      ]
+    },
+    {
+      "type": "polyline",
+      "item_id": "00000000-0000-4000-8000-000000000900",
+      "object_type": "ROOF_RIDGE",
+      "points": [
+        {
+          "x": 2020.0,
+          "y": 2790.0
+        },
+        {
+          "x": 2580.0,
+          "y": 2860.0
+        }
+      ],
+      "metadata": {
+        "owner_polygon_id": "00000000-0000-4000-8000-000000000021"
+      },
+      "stroke_color": "#ff644826",
+      "stroke_width": 2.0,
+      "stack_order": 921600
+    }
+  ]
+}

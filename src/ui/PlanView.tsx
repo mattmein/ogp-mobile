@@ -67,6 +67,15 @@ interface Look {
   scale: number;
 }
 
+/** The colours somebody has given an object, over those of its class. */
+function ownStyle({ fill, line, kind, category }: Drawable): string {
+  const share = category === 'glass' ? 0.3 : 1; // what grows under it stays visible
+  return [
+    fill && kind !== 'polyline' && `fill: ${fill.color}; fill-opacity: ${(fill.opacity * share).toFixed(2)}`,
+    line && `stroke: ${line.color}; stroke-opacity: ${line.opacity.toFixed(2)}`,
+  ].filter(Boolean).join('; ');
+}
+
 function draw(d: Drawable, index: number, look: Look): VNode | null {
   const key = d.id || index;
   const data = { 'data-id': d.id, 'data-kind': d.role ?? d.category };
@@ -74,17 +83,17 @@ function draw(d: Drawable, index: number, look: Look): VNode | null {
   if (d.kind === 'polyline') {
     const width = d.strokeWidth;
     // A path is as wide as it is; a fence is a fine line at every zoom.
-    if (width <= 10) return <g key={key}>{outline(d, { ...data, class: `${base} pv-thin` })}</g>;
+    if (width <= 10) return <g key={key}>{outline(d, { ...data, class: `${base} pv-thin`, style: ownStyle(d) })}</g>;
     return (
       <g key={key} class={`${base} pv-wide`} {...data}>
         {outline(d, { class: 'pv-rim', style: `stroke-width: ${width}px` })}
-        {outline(d, { style: `stroke-width: ${width - 3}px` })}
+        {outline(d, { style: `stroke-width: ${width - 3}px; ${ownStyle(d)}` })}
       </g>
     );
   }
   if (d.role !== 'plant') {
     const isBed = d.role === 'bed' ? ' pv-is-bed' : '';
-    return <g key={key}>{outline(d, { ...data, class: base + isBed })}</g>;
+    return <g key={key}>{outline(d, { ...data, class: base + isBed, style: ownStyle(d) })}</g>;
   }
   const [first, second] = look.highlights.get(d.id) ?? [];
   const state = first ? ' is-active' : look.absent.has(d.id) ? ' is-absent' : '';
@@ -94,7 +103,7 @@ function draw(d: Drawable, index: number, look: Look): VNode | null {
       {outline(d, {
         ...data,
         class: `pv-plant ${base}${state}${tiny(radiusOf(d))}`,
-        ...(first && { style: `--act: var(--act-${first})` }),
+        style: first ? `--act: var(--act-${first})` : d.fill ? `--green: ${d.fill.color}` : '',
       })}
       {second && d.kind === 'circle' && (
         <circle
