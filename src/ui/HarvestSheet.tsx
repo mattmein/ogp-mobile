@@ -1,9 +1,8 @@
-import { useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { formatQuantity, unitLabel, UNITS } from '../core/harvest';
 import type { HarvestEntry, IsoDate, Lang } from '../core/types';
 import type { TextKey, T } from '../i18n';
-import { errorKey } from './errors';
-import { Sheet } from './Sheet';
+import { Chips, DateField, EntryForm, isDate } from './EntryForm';
 
 export type HarvestDraft = Pick<HarvestEntry, 'date' | 'quantity' | 'unit' | 'quality' | 'notes'>;
 
@@ -37,122 +36,73 @@ export function HarvestSheet(props: {
   onDelete: (() => Promise<void>) | null;
   onClose: () => void;
 }) {
-  const { title, place, entry, defaultUnit, today, lang, t, onSave, onDelete, onClose } = props;
+  const { title, place, entry, defaultUnit, today, lang, t, onSave } = props;
   const [quantity, setQuantity] = useState(entry ? formatQuantity(entry.quantity, lang) : '');
   const [unit, setUnit] = useState(entry?.unit ?? defaultUnit);
   const [date, setDate] = useState(entry?.date ?? today);
   const [quality, setQuality] = useState(entry?.quality ?? '');
   const [notes, setNotes] = useState(entry?.notes ?? '');
   const [error, setError] = useState<TextKey | null>(null);
-  const isSaving = useRef(false);
-  const [asking, setAsking] = useState(false);
   const units = [...new Set([...offered(lang), unit])];
 
-  /** Once, however often it is tapped. A failure is said here: the sheet covers all else. */
-  const store = async (action: () => Promise<void>) => {
-    if (isSaving.current) return;
-    isSaving.current = true;
-    try {
-      await action();
-    } catch (cause) {
-      console.error(cause);
-      setError(errorKey(cause));
-      isSaving.current = false;
-    }
-  };
-
-  const submit = (event: Event) => {
-    event.preventDefault();
+  const check = () => {
     // An untouched amount keeps its full precision instead of the rounded display.
     const untouched = entry && quantity === formatQuantity(entry.quantity, lang);
     const value = untouched ? entry.quantity : parseQuantity(quantity, lang);
-    if (typeof value === 'string') return setError(value);
-    if (value <= 0) return setError('quantityInvalid');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError('dateInvalid');
+    if (typeof value === 'string') return value;
+    if (value <= 0) return 'quantityInvalid';
+    if (!isDate(date)) return 'dateInvalid';
     const draft = { date, quantity: value, unit, quality: quality.trim(), notes: notes.trim() };
-    void store(() => onSave(draft));
+    return () => onSave(draft);
   };
 
   return (
-    <Sheet title={entry ? t('editHarvest') : t('addHarvest')} closeLabel={t('close')} onClose={onClose}>
-      <form class="harvest-form" onSubmit={submit} noValidate>
-        <p class="form-target">
-          <strong>{title}</strong>
-          {place && place !== title && <span class="muted">{place}</span>}
-        </p>
-        <div class="quantity">
-          <label for="harvest-quantity">{t('quantity')}</label>
-          <input
-            id="harvest-quantity"
-            inputMode="decimal"
-            autocomplete="off"
-            enterkeyhint="done"
-            autofocus={!entry}
-            value={quantity}
-            aria-invalid={error === 'quantityInvalid' || error === 'quantityUnclear'}
-            onInput={(event) => {
-              setQuantity(event.currentTarget.value);
-              setError(null);
-            }}
-          />
-        </div>
-        <fieldset class="units">
-          <legend>{t('unit')}</legend>
-          {units.map((key) => (
-            <label key={key} class="chip">
-              <input type="radio" name="unit" checked={unit === key} onChange={() => setUnit(key)} />
-              <span>{unitLabel(key, lang)}</span>
-            </label>
-          ))}
-        </fieldset>
+    <EntryForm
+      title={entry ? t('editHarvest') : t('addHarvest')}
+      target={title}
+      place={place}
+      error={error}
+      onError={setError}
+      check={check}
+      onDelete={props.onDelete}
+      t={t}
+      onClose={props.onClose}
+    >
+      <div class="quantity">
+        <label for="harvest-quantity">{t('quantity')}</label>
+        <input
+          id="harvest-quantity"
+          inputMode="decimal"
+          autocomplete="off"
+          enterkeyhint="done"
+          autofocus={!entry}
+          value={quantity}
+          aria-invalid={error === 'quantityInvalid' || error === 'quantityUnclear'}
+          onInput={(event) => {
+            setQuantity(event.currentTarget.value);
+            setError(null);
+          }}
+        />
+      </div>
+      <Chips
+        legend={t('unit')}
+        name="unit"
+        options={units.map((key) => ({ key, text: unitLabel(key, lang) }))}
+        value={unit}
+        onChange={setUnit}
+      />
+      <DateField value={date} isWrong={error === 'dateInvalid'} t={t} onChange={setDate} />
+      <details open={Boolean(quality || notes)}>
+        <summary>{t('optional')}</summary>
         <label class="field">
-          {t('date')}
-          <input
-            type="date"
-            value={date}
-            aria-invalid={error === 'dateInvalid'}
-            onInput={(event) => setDate(event.currentTarget.value)}
-          />
+          {t('quality')}
+          <input value={quality} onInput={(event) => setQuality(event.currentTarget.value)} />
         </label>
-        <details open={Boolean(quality || notes)}>
-          <summary>{t('optional')}</summary>
-          <label class="field">
-            {t('quality')}
-            <input value={quality} onInput={(event) => setQuality(event.currentTarget.value)} />
-          </label>
-          <label class="field">
-            {t('notes')}
-            <textarea rows={2} value={notes} onInput={(event) => setNotes(event.currentTarget.value)} />
-          </label>
-        </details>
-        {error && (
-          <p class="error" role="alert">
-            {t(error)}
-          </p>
-        )}
-        {asking && onDelete ? (
-          <div class="actions">
-            <p>{t('deleteAsk')}</p>
-            <button type="button" class="button quiet" onClick={() => setAsking(false)}>
-              {t('cancel')}
-            </button>
-            <button type="button" class="button danger" onClick={() => void store(onDelete)}>
-              {t('delete')}
-            </button>
-          </div>
-        ) : (
-          <div class="actions">
-            {onDelete && (
-              <button type="button" class="button quiet" onClick={() => setAsking(true)}>
-                {t('delete')}
-              </button>
-            )}
-            <button type="submit" class="button">
-              {t('save')}
-            </button>
-          </div>
-        )}
-      </form>
-    </Sheet>
+        <label class="field">
+          {t('notes')}
+          <textarea rows={2} value={notes} onInput={(event) => setNotes(event.currentTarget.value)} />
+        </label>
+      </details>
+    </EntryForm>
   );
 }

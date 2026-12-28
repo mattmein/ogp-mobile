@@ -4,7 +4,11 @@ Kleine Web-App für Handy und Tablet, die Pläne von
 [Open Garden Planner](https://github.com/cofade/open-garden-planner) (`.ogp`) öffnet:
 
 - **Kalender:** was in welchem Monat vorgezogen, gesät, ausgepflanzt und geerntet wird, für den
-  ganzen Garten oder ein Beet.
+  ganzen Garten oder ein Beet. *Monat* ist eine Liste, *Jahr* zeigt eine Zeile je Pflanzenart mit Balken.
+  Die Monate wischt man zur Seite, auch über Neujahr hinaus; *Heute* führt zurück.
+- **Aufgaben:** im Kalender abhaken, was erledigt ist, und mit *+* eigene Aufgaben eintragen, mit oder ohne
+  Datum und Beet. Der aktuelle Monat beginnt mit dem, was überfällig ist. Haken und Aufgaben stehen auch am
+  Computer, und umgekehrt.
 - **Plan:** der Garten in 2D, zum Verschieben und Zoomen. Was im gewählten Monat ansteht, ist farbig.
   Der Schalter *2D | 3D* zeigt ihn als schlichtes Modell: mit einem Finger drehen, mit zwei Fingern
   zoomen und verschieben. Blüte, Früchte und Herbstlaub richten sich nach dem Monat.
@@ -13,11 +17,14 @@ Kleine Web-App für Handy und Tablet, die Pläne von
   Pflege, Aussaat und Wuchs auf einer eigenen Seite, so wie sie am Computer eingetragen sind.
 - **Ernte:** Erträge für Pflanzen, Bäume und Beete eintragen. Sie stehen danach im Plan und
   erscheinen auch am Computer im Erntebericht. Gleiche Bäume sind von links nach rechts nummeriert.
+- **Tagebuch:** Schädlinge und Krankheiten an Pflanzen und Beeten festhalten, dazu Notizen mit einer
+  Nadel im 2D-Plan, jeweils mit Foto: gleich aufgenommen oder aus den Fotos und Dateien gewählt. Am
+  schnellsten geht es über die Knöpfe, die beim Antippen einer Pflanze oder eines Beets erscheinen.
+  Am Computer stehen die Einträge an derselben Stelle wie die dort gemachten.
 - **Gemeinsam:** mehrere Personen arbeiten auf derselben Datei in Google Drive.
 
-Am Layout ändert die App nichts. Der Kalender zeigt, was laut Plan ansteht, auch wenn es am Computer
-schon als erledigt abgehakt ist. Die App läuft im Browser, lässt sich auf den Startbildschirm legen und
-funktioniert auch ohne Netz; Einträge werden dann später abgeglichen.
+Am Layout ändert die App nichts, nur die Nadeln der Notizen kommen dazu. Die App läuft im Browser, lässt sich
+auf den Startbildschirm legen und funktioniert auch ohne Netz; Einträge werden dann später abgeglichen.
 
 ## Benutzen
 
@@ -33,6 +40,28 @@ Seiten, die sieben Tage nicht benutzt wurden: Lege die App deshalb auf den Start
 darauf, dass oben *Gespeichert* steht. Steht dort *nicht gegengeprüft*, konnte die App noch nicht
 nachsehen, ob gleichzeitig jemand anderes gespeichert hat. Sie holt das beim nächsten Abgleich nach.
 
+### Aufgaben
+
+- Ein Haken gilt für die ganze Pflanzenart in diesem Jahr, nicht für ein einzelnes Beet. So rechnet auch Open
+  Garden Planner. Stehen weitere Pflanzen der Art woanders, sagt die App das dazu.
+- Arbeiten aus dem Kalender gelten 14 Tage lang als überfällig, eigene Aufgaben, bis sie erledigt sind.
+- Zurückstellen und verwerfen geht nur am Computer. Zurückgestelltes ist hier blasser und trägt sein Datum,
+  Verworfenes fehlt.
+- Aufgaben zum Boden und Frostwarnungen zeigt nur der Computer.
+
+### Fotos
+
+Fotos gehen nur bei Plänen aus Google Drive. Beim ersten Foto steht oben *Ordner für Fotos wählen*:
+Tippe darauf und wähle in Google Drive den Ordner, in dem dein Plan liegt. Die App legt dort
+`pest_photos` und `journal_photos` an, wo auch Open Garden Planner die Fotos sucht. Gibt es dort schon
+Fotos vom Computer, fragt sie stattdessen nach diesem Ordner.
+
+- Die App verkleinert jedes Foto auf höchstens 2000 Pixel und entfernt dabei Angaben wie den Aufnahmeort.
+- Bis ein Foto in Google Drive ist, liegt es auf dem Gerät und zählt oben als *noch nicht gespeichert*.
+- Fotos, die am Computer oder mit einem anderen Google-Konto dazukamen, kann die App nicht anzeigen. Sie
+  darf nur Dateien sehen, die mit diesem Konto in ihr entstanden oder ausgewählt wurden.
+- Löschst du einen Eintrag, bleibt sein Foto in Google Drive liegen, wie beim Löschen am Computer.
+
 ### Zusammen mit dem Computer
 
 Der Plan liegt in einem Ordner, den *Google Drive für den Desktop* abgleicht und der für die anderen
@@ -40,7 +69,7 @@ als *Mitbearbeiter* freigegeben ist. Open Garden Planner merkt nicht, wenn sich 
 ändert. Deshalb:
 
 - Plan am Computer schließen, wenn du fertig bist, und vor dem Weiterarbeiten neu öffnen.
-- War er offen, während jemand am Handy eine Ernte eintrug, änderte oder löschte, überschreibt das
+- War er offen, während jemand am Handy etwas eintrug, änderte oder löschte, überschreibt das
   nächste Speichern am Computer diese Änderung. Die App auf diesem Handy bemerkt das beim nächsten
   Öffnen und bietet an, sie zu wiederholen.
 
@@ -58,6 +87,8 @@ Konten und steht noch aus:
   Startbildschirm eines iPhones oder iPads,
 - ob Google Drive jede Fassung sofort in seiner Versionsliste zeigt (davon hängt ab, wie gut
   gleichzeitiges Speichern erkannt wird),
+- Fotos beim echten Google Drive: ob die App nach der Wahl des Ordners wirklich hineinschreiben darf,
+- die Kamera und die Fotoauswahl auf echten Geräten,
 - Bedienung und Tastatur auf einem echten iPhone, iPad und Android-Gerät,
 - wie flüssig die 3D-Ansicht auf echten Geräten läuft.
 

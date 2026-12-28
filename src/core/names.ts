@@ -1,6 +1,6 @@
 /** Names a reader sees. Never write one of these into a plan. */
 import names from '../data/names.json';
-import type { Bed, Lang, Plant } from './types';
+import type { Bed, Lang, Plant, PlanModel } from './types';
 
 const plantNames = names.plants as Record<string, string[] | undefined>;
 const typeNames = names.types as Record<string, string[] | undefined>;
@@ -38,4 +38,11 @@ export function bedLabel(bed: Bed, lang: Lang): string {
   const own = bed.name.trim();
   const english = typeLabel(bed.objectType, 'en');
   return own && own !== english ? own : typeLabel(bed.objectType, lang);
+}
+
+/** "Tomate, Hochbeet 1"; empty for something that is not in the plan. */
+export function targetLabel(plan: PlanModel, targetId: string, lang: Lang): string {
+  const plant = plan.plantById.get(targetId);
+  const bed = plan.bedById.get(plant?.bedId ?? targetId);
+  return [plant && plantLabel(plant, lang), bed && bedLabel(bed, lang)].filter(Boolean).join(', ');
 }

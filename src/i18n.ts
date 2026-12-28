@@ -1,5 +1,6 @@
 /** Every text of the app. A key missing in one language is a compile error. */
-import type { ActivityKind, IsoDate, Lang } from './core/types';
+import type { IsoDate, Lang, WorkKind } from './core/types';
+import { recall } from './store/settings';
 
 const de = {
   appName: 'Gartenplan',
@@ -29,8 +30,13 @@ const de = {
   save: 'Speichern',
   delete: 'Löschen',
   edit: 'Bearbeiten',
-  prevYear: 'Vorheriges Jahr',
-  nextYear: 'Nächstes Jahr',
+  today: 'Heute',
+  calendarView: 'Kalenderansicht',
+  byMonth: 'Monat',
+  byYear: 'Jahr',
+  frostBoth: 'Frost bis {last}, ab {first}',
+  frostUntil: 'Frost bis {last}',
+  frostFrom: 'Frost ab {first}',
   nothingIn: 'Im {month} steht nichts an.',
   nextUp: 'Als Nächstes: {what}, {when}',
   noFrost:
@@ -39,6 +45,25 @@ const de = {
   showInPlan: 'Im Plan zeigen',
   plants: '{n} Pflanzen',
   onePlant: '1 Pflanze',
+  others: 'und {n} weitere im Garten',
+  showMore: '{n} weitere zeigen',
+  overdue: 'Überfällig',
+  until: 'bis {date}',
+  undated: 'ohne Datum',
+  tickOff: '{name} erledigt',
+  tickAgain: 'Wieder abhaken',
+  openAgain: 'Wieder öffnen',
+  isOpen: 'offen',
+  doneOn: 'erledigt am {date}',
+  dismissed: 'verworfen',
+  snoozedUntil: 'zurückgestellt bis {date}',
+  ownTask: 'Aufgabe',
+  addTask: 'Aufgabe eintragen',
+  editTask: 'Aufgabe ändern',
+  taskTitle: 'Was ist zu tun?',
+  taskEmpty: 'Bitte schreiben, was zu tun ist.',
+  bed: 'Beet',
+  withoutBed: 'Kein Beet',
   addHarvest: 'Ernte eintragen',
   editHarvest: 'Ernte ändern',
   wholeBed: 'Ganzes Beet',
@@ -54,7 +79,7 @@ const de = {
   quantityUnclear: 'Tausend oder Komma? Schreib zum Beispiel 1500 oder 1,5.',
   quantityInvalid: 'Bitte eine Menge größer als 0 eingeben.',
   dateInvalid: 'Bitte ein Datum wählen.',
-  deleteAsk: 'Diesen Ernteeintrag löschen?',
+  deleteAsk: 'Diesen Eintrag löschen?',
   entries: '{n} Einträge',
   oneEntry: '1 Eintrag',
   onlyThisBed: 'Nur dieses Beet',
@@ -127,7 +152,47 @@ const de = {
   allOfBed: 'Alle {n} Pflanzen in diesem Beet zusammen',
   allOutside: 'Alle {n} Pflanzen außerhalb der Beete zusammen',
   noHarvest: 'Noch nichts eingetragen.',
+  journal: 'Tagebuch',
   troubles: 'Schädlinge und Krankheiten',
+  noTroubles: 'Im Moment nichts eingetragen.',
+  showResolved: '{n} erledigte zeigen',
+  addTrouble: 'Schädling oder Krankheit eintragen',
+  editTrouble: 'Eintrag ändern',
+  troubleShort: 'Krankheit',
+  kind: 'Was ist es?',
+  name: 'Name',
+  troubleHint: 'Unbekannt? Einfach frei lassen.',
+  severityLabel: 'Befall',
+  treatment: 'Behandlung',
+  optionalTrouble: 'Behandlung und Notiz',
+  isResolved: 'Erledigt',
+  journalNotes: 'Notizen',
+  noNotes: 'Noch keine Notizen.',
+  addNote: 'Notiz eintragen',
+  editNote: 'Notiz ändern',
+  noteText: 'Was ist dir aufgefallen?',
+  noteEmpty: 'Bitte etwas schreiben oder ein Foto hinzufügen.',
+  tapThing: 'Tippe auf die Pflanze oder das Beet.',
+  tapPlace: 'Tippe auf die Stelle für die Notiz.',
+  photo: 'Foto',
+  takePhoto: 'Fotografieren',
+  choosePhoto: 'Foto wählen',
+  removePhoto: 'Foto entfernen',
+  photoLarge: 'Foto groß zeigen',
+  photoLoading: 'Foto wird geladen …',
+  photoOnlyDrive: 'Fotos gehen nur bei Plänen aus Google Drive.',
+  photoElsewhere: 'Dieses Foto kann die App nicht laden. Du findest es in Google Drive im Ordner „{folder}“.',
+  photoFolder: 'Ordner für Fotos wählen',
+  photoFolderGarden: 'Wähle in Google Drive den Ordner, in dem dein Plan liegt. Das ist nur einmal nötig.',
+  photoFolderInside:
+    'Neben deinem Plan gibt es schon Fotos, aber die App sieht ihren Ordner nicht. Wähle in Google Drive den Ordner „{folder}“.',
+  photoFolderWhy:
+    'Dort sucht Open Garden Planner die Fotos am Computer. Bis dahin bleiben sie auf diesem Gerät.',
+  photoFolderPick: 'Ordner wählen',
+  photoFolderNew: 'Gibt es nicht, neu anlegen',
+  photoFolderWrong: 'Das ist nicht der richtige Ordner. Bitte noch einmal wählen.',
+  photoFolderClosed: 'In diesen Ordner darf die App nichts legen. Ist er für dich zum Bearbeiten freigegeben?',
+  errPhoto: 'Dieses Bild lässt sich nicht lesen.',
   pest: 'Schädling',
   disease: 'Krankheit',
   severity: 'Befall {level}',
@@ -196,8 +261,13 @@ const en: Texts = {
   save: 'Save',
   delete: 'Delete',
   edit: 'Edit',
-  prevYear: 'Previous year',
-  nextYear: 'Next year',
+  today: 'Today',
+  calendarView: 'Calendar view',
+  byMonth: 'Month',
+  byYear: 'Year',
+  frostBoth: 'Frost until {last}, from {first}',
+  frostUntil: 'Frost until {last}',
+  frostFrom: 'Frost from {first}',
   nothingIn: 'Nothing to do in {month}.',
   nextUp: 'Next: {what}, {when}',
   noFrost:
@@ -206,6 +276,25 @@ const en: Texts = {
   showInPlan: 'Show in plan',
   plants: '{n} plants',
   onePlant: '1 plant',
+  others: 'and {n} more in the garden',
+  showMore: 'Show {n} more',
+  overdue: 'Overdue',
+  until: 'until {date}',
+  undated: 'no date',
+  tickOff: '{name} done',
+  tickAgain: 'Tick off again',
+  openAgain: 'Open again',
+  isOpen: 'open',
+  doneOn: 'done on {date}',
+  dismissed: 'dismissed',
+  snoozedUntil: 'snoozed until {date}',
+  ownTask: 'Task',
+  addTask: 'Add task',
+  editTask: 'Edit task',
+  taskTitle: 'What needs doing?',
+  taskEmpty: 'Write what needs doing.',
+  bed: 'Bed',
+  withoutBed: 'No bed',
   addHarvest: 'Add harvest',
   editHarvest: 'Edit harvest',
   wholeBed: 'Whole bed',
@@ -221,7 +310,7 @@ const en: Texts = {
   quantityUnclear: 'Thousand or decimal? Write 1500 or 1.5, for example.',
   quantityInvalid: 'Enter an amount greater than 0.',
   dateInvalid: 'Choose a date.',
-  deleteAsk: 'Delete this harvest entry?',
+  deleteAsk: 'Delete this entry?',
   entries: '{n} entries',
   oneEntry: '1 entry',
   onlyThisBed: 'Only this bed',
@@ -294,7 +383,47 @@ const en: Texts = {
   allOfBed: 'All {n} plants in this bed together',
   allOutside: 'All {n} plants outside the beds together',
   noHarvest: 'Nothing entered yet.',
+  journal: 'Journal',
   troubles: 'Pests and diseases',
+  noTroubles: 'Nothing entered at the moment.',
+  showResolved: 'Show {n} resolved',
+  addTrouble: 'Add pest or disease',
+  editTrouble: 'Edit entry',
+  troubleShort: 'Disease',
+  kind: 'What is it?',
+  name: 'Name',
+  troubleHint: 'Unknown? Just leave it empty.',
+  severityLabel: 'Severity',
+  treatment: 'Treatment',
+  optionalTrouble: 'Treatment and note',
+  isResolved: 'Resolved',
+  journalNotes: 'Notes',
+  noNotes: 'No notes yet.',
+  addNote: 'Add note',
+  editNote: 'Edit note',
+  noteText: 'What did you notice?',
+  noteEmpty: 'Write something or add a photo.',
+  tapThing: 'Tap the plant or the bed.',
+  tapPlace: 'Tap the place for the note.',
+  photo: 'Photo',
+  takePhoto: 'Take photo',
+  choosePhoto: 'Choose photo',
+  removePhoto: 'Remove photo',
+  photoLarge: 'Show photo large',
+  photoLoading: 'Loading the photo …',
+  photoOnlyDrive: 'Photos need a plan from Google Drive.',
+  photoElsewhere: 'The app cannot load this photo. You find it in Google Drive in the folder “{folder}”.',
+  photoFolder: 'Choose a folder for photos',
+  photoFolderGarden: 'In Google Drive, choose the folder your plan is in. This is needed only once.',
+  photoFolderInside:
+    'There are photos beside your plan already, but the app does not see their folder. In Google Drive, choose the folder “{folder}”.',
+  photoFolderWhy:
+    'This is where Open Garden Planner looks for photos on the computer. Until then they stay on this device.',
+  photoFolderPick: 'Choose folder',
+  photoFolderNew: 'There is none, make it',
+  photoFolderWrong: 'That is not the right folder. Please choose again.',
+  photoFolderClosed: 'The app may not put anything into this folder. Is it shared with you as an editor?',
+  errPhoto: 'This picture cannot be read.',
   pest: 'Pest',
   disease: 'Disease',
   severity: 'severity {level}',
@@ -335,7 +464,7 @@ const en: Texts = {
 
 const texts = { de, en } satisfies Record<Lang, Texts>;
 
-export const activityNames: Record<Lang, Record<ActivityKind, string>> = {
+export const activityNames: Record<Lang, Record<WorkKind, string>> = {
   de: {
     indoor_sow: 'Vorziehen',
     direct_sow: 'Direkt säen',
@@ -345,6 +474,7 @@ export const activityNames: Record<Lang, Record<ActivityKind, string>> = {
     harvest: 'Ernten',
     succession_sow: 'Säen (Anbaufolge)',
     succession_clear: 'Abräumen (Anbaufolge)',
+    own: 'Eigene Aufgaben',
   },
   en: {
     indoor_sow: 'Start indoors',
@@ -355,6 +485,7 @@ export const activityNames: Record<Lang, Record<ActivityKind, string>> = {
     harvest: 'Harvest',
     succession_sow: 'Sow (succession)',
     succession_clear: 'Clear (succession)',
+    own: 'Own tasks',
   },
 };
 
@@ -416,25 +547,10 @@ const words: Record<string, readonly [de: string, en: string]> = {
 export const wordFor = (kind: string, token: string, lang: Lang): string =>
   words[`${kind}.${token}`]?.[lang === 'de' ? 0 : 1] ?? token.replaceAll('_', ' ');
 
-const LANG_KEY = 'ogp-mobile.lang';
-
 export function initialLang(): Lang {
-  let stored: string | null = null;
-  try {
-    stored = localStorage.getItem(LANG_KEY);
-  } catch {
-    // Storage may be blocked; the browser language decides then.
-  }
+  const stored = recall('lang');
   if (stored === 'de' || stored === 'en') return stored;
   return navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en';
-}
-
-export function rememberLang(lang: Lang): void {
-  try {
-    localStorage.setItem(LANG_KEY, lang);
-  } catch {
-    // Not worth a message: the choice then lasts for this visit.
-  }
 }
 
 export type TextKey = keyof typeof de;
@@ -476,12 +592,20 @@ export function formatSince(day: IsoDate, today: IsoDate, lang: Lang): string {
   return new Intl.RelativeTimeFormat(lang, { numeric: unit === 'day' ? 'auto' : 'always' }).format(n, unit);
 }
 
+/** "März 2026" */
+export function formatMonth(year: number, month: number, lang: Lang): string {
+  return new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+    new Date(Date.UTC(year, month - 1, 15)),
+  );
+}
+
 /** "4. – 18. März": the browser's own range format knows what may be left out. */
-export function formatRange(start: IsoDate, end: IsoDate, lang: Lang): string {
-  if (start === end) return formatDate(start, lang);
+export function formatRange(start: IsoDate, end: IsoDate, lang: Lang, withYear = false): string {
+  if (start === end) return formatDate(start, lang, withYear);
   return new Intl.DateTimeFormat(lang, {
     day: 'numeric',
     month: 'short',
+    ...(withYear ? { year: 'numeric' } : {}),
     timeZone: 'UTC',
   }).formatRange(utc(start), utc(end));
 }

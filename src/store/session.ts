@@ -1,18 +1,20 @@
 /** One open plan: what the screen shows, what waits for the cloud, and when to talk to it. */
 import { currentToken } from '../cloud/auth';
-import type { DriveClient } from '../cloud/drive';
-import { syncPlan, type SyncOutcome } from '../cloud/sync';
-import { applyOps, entriesOf, PlanWriteError, recordId, storedSpecies } from '../core/harvest';
+import { DriveError, type DriveClient } from '../cloud/drive';
+import { sendPhotos, splitPath, type Wanted } from '../cloud/photos';
+import { statusOf, syncPlan, type SyncOutcome } from '../cloud/sync';
+import { allEntries, applyOps, PlanWriteError, recordId } from '../core/changes';
+import { storedSpecies } from '../core/harvest';
 import { parsePlan } from '../core/plan';
-import type { HarvestEntry, HarvestOp, PlanModel } from '../core/types';
-import { StoreError, type PlanDb, type StoredPlan } from './db';
+import type { Entry, Op, PlanModel } from '../core/types';
+import { StoreError, type PlanDb, type StoredPhoto, type StoredPlan } from './db';
 import { findUndone, redo, remember, type Undone } from './ledger';
 
 /** Somebody else changed the entry that a waiting change was made for. */
 export interface Conflict {
   /** The last of the waiting changes to this entry. */
-  op: HarvestOp;
-  current: HarvestEntry | null;
+  op: Op;
+  current: Entry | null;
 }
 
 /** `ok` means: the cloud has everything and this is its newest text. */
@@ -39,6 +41,8 @@ export interface Snapshot {
   /** Own changes that were in the file once and are not any more. */
   undone: Undone[];
   changedBy: string | null;
+  /** The folder in Drive that somebody has to pick before photos can go there. */
+  wanted: Wanted | null;
 }
 
 export interface SessionDeps {
@@ -92,6 +96,7 @@ export class PlanSession {
   private listeners = new Set<() => void>();
   private running: Promise<void> | null = null;
   private again = false;
+  private wanted: Wanted | null = null;
 
   private constructor(
     private readonly deps: SessionDeps,
@@ -137,7 +142,6 @@ export class PlanSession {
       const op = stored.ops.find((o) => o.opId === opId);
       if (op && outcome === 'conflict') conflicts.set(recordId(op), { op, current: current ?? null });
     }
-    const entries = entriesOf(plan.harvestLogs, Object.keys(plan.harvestLogs));
     return {
       stored,
       plan,
@@ -145,10 +149,11 @@ export class PlanSession {
       conflicts: [...conflicts.values()],
       undone: findUndone(
         stored.written,
-        new Map(entries.map(({ entry }) => [entry.id, entry])),
+        allEntries(plan),
         new Set(stored.ops.map(recordId)),
       ),
       changedBy,
+      wanted: stored.photos?.length ? this.wanted : null,
     };
   }
 
@@ -157,27 +162,72 @@ export class PlanSession {
     for (const listener of this.listeners) listener();
   }
 
-  private async change(fn: (stored: StoredPlan) => StoredPlan): Promise<void> {
-    this.show(await this.deps.db.update(this.snapshot.stored.key, fn));
+  private async change(fn: (stored: StoredPlan) => StoredPlan, photo?: StoredPhoto): Promise<void> {
+    this.show(await this.deps.db.update(this.snapshot.stored.key, fn, photo));
   }
 
-  /** Safe on this device when it resolves; the cloud follows on its own. */
-  async record(op: HarvestOp): Promise<void> {
-    await this.change((stored) =>
-      stored.source === 'local'
-        ? { ...stored, baseText: applyOps(stored.baseText, [op]).text, unsaved: true }
-        : { ...stored, ops: [...stored.ops, op] },
+  /**
+   * Safe on this device when it resolves; the cloud follows on its own. `photo` is a new
+   * picture that the entry names. Plans outside Drive have no place for one.
+   */
+  async record(op: Op, photo?: StoredPhoto): Promise<void> {
+    await this.change(
+      (stored) =>
+        stored.source === 'local'
+          ? { ...stored, baseText: applyOps(stored.baseText, [op]).text, unsaved: true }
+          : {
+              ...stored,
+              ops: [...stored.ops, op],
+              ...(photo ? { photos: [...(stored.photos ?? []), photo.path] } : {}),
+            },
+      photo,
     );
     void this.sync();
   }
 
+  /**
+   * The picture of an entry: from this device, else from Drive. Null: this app cannot see
+   * it, because the desktop or another account has put it there. Throws `DriveError`.
+   */
+  async photo(path: string): Promise<Blob | null> {
+    const { db, drive } = this.deps;
+    const { key, source } = this.snapshot.stored;
+    const target = splitPath(path);
+    if (!target) return null;
+    const known = await db.photo(key, path);
+    if (known) return new Blob([known]);
+    if (source === 'local') return null;
+    const [file] = (await drive.findByName(target.name)).filter((item) => !item.isFolder);
+    if (!file) return null;
+    const bytes = await drive.downloadBytes(file.id);
+    // A look at a photo must not fail because the device is full.
+    await db.cachePhoto(key, { path, bytes }, this.now).catch((error) => console.error(error));
+    return new Blob([bytes]);
+  }
+
+  /**
+   * Somebody has picked a folder for photos; null: there is none yet, make it. Says no to a
+   * folder that the desktop would not look into, and to one that this account cannot write to.
+   */
+  async useFolder(wanted: Wanted, folder: { id: string; name: string } | null): Promise<'ok' | 'wrong' | 'closed'> {
+    const parents = this.snapshot.stored.base?.parents ?? [];
+    const isWrong =
+      wanted === 'garden' ? folder && parents.length && !parents.includes(folder.id) : folder && folder.name !== wanted;
+    if (isWrong) return 'wrong';
+    this.wanted = null;
+    await this.change((stored) => ({ ...stored, folders: { ...stored.folders, [wanted]: folder?.id ?? '' } }));
+    await this.sync();
+    return this.snapshot.wanted === wanted ? 'closed' : 'ok';
+  }
+
   /** The user decided a conflict: put the own change on top of the other, or drop it. */
   async resolve({ op, current }: Conflict, choice: 'mine' | 'theirs'): Promise<void> {
-    const mine: HarvestOp[] = [];
+    const mine: Op[] = [];
     if (choice === 'mine') {
-      if (current) mine.push({ ...op, base: current } as HarvestOp);
+      if (current) mine.push({ ...op, base: current } as Op);
       else if (op.type !== 'delete') {
-        mine.push({ ...op, ...storedSpecies(this.snapshot.plan, op.targetId), type: 'add' });
+        const species = op.kind ? {} : storedSpecies(this.snapshot.plan, op.targetId);
+        mine.push({ ...op, ...species, type: 'add' } as Op);
       }
     }
     await this.change((stored) => ({
@@ -196,7 +246,8 @@ export class PlanSession {
       written: stored.written.filter((item) => item.id !== undone.item.id),
       ops: again ? [...stored.ops, redo(undone)] : stored.ops,
     }));
-    if (again) void this.sync();
+    // Without the entry its photo need not wait any longer.
+    if (again || this.snapshot.stored.photos?.length) void this.sync();
   }
 
   async acceptReplacedSave(): Promise<void> {
@@ -262,12 +313,63 @@ export class PlanSession {
         // Also in the run that gives up on an old upload.
         const isOpen = outcome.unchecked.length > 0 || stored.uploads.length > 0;
         const status = outcome.status === 'ok' && isOpen ? 'unverified' : outcome.status;
-        this.show(stored, status, outcome.head?.file.lastModifiedBy ?? this.snapshot.changedBy);
+        const by = outcome.head?.file.lastModifiedBy ?? this.snapshot.changedBy;
+        if (outcome.status !== 'ok' || !stored.photos?.length) return this.show(stored, status, by);
+        this.show(stored, 'syncing', by);
+        const problem = await this.sendPhotos(stored);
+        this.show((await db.get(key)) ?? stored, problem ?? status, by);
       });
     } catch (error) {
       console.error('sync failed', error);
       const isFull = error instanceof StoreError && error.kind === 'full';
       this.show(this.snapshot.stored, isFull ? 'device-full' : 'failed');
+    }
+  }
+
+  /** The entries are in the plan by now. Returns what has kept photos from following. */
+  private async sendPhotos(stored: StoredPlan): Promise<SyncStatus | null> {
+    const { db, drive } = this.deps;
+    const { key } = stored;
+    const { plan } = this.derive(stored, 'syncing', null);
+    const photoOf = (entry: Entry) => ('photo' in entry && entry.photo ? [entry.photo] : []);
+    const inPlan = new Set([...allEntries(plan).values()].flatMap(photoOf));
+    // An entry in conflict is not in the plan yet, one that the desktop has overwritten not any more.
+    const entered = [
+      ...stored.ops.map((op) => (op.type === 'delete' ? null : op.entry)),
+      ...stored.written.map((item) => item.entry),
+    ];
+    const isNamed = new Set([...inPlan, ...entered.flatMap((entry) => (entry ? photoOf(entry) : []))]);
+    const forget = (path: string) =>
+      db.update(key, (now) => ({ ...now, photos: now.photos?.filter((other) => other !== path) }));
+    const waiting: string[] = [];
+    for (const path of stored.photos ?? []) {
+      if (isNamed.has(path)) waiting.push(path);
+      else {
+        // Taken off its entry again before it was sent.
+        await forget(path);
+        await db.dropPhoto(key, path);
+      }
+    }
+    try {
+      this.wanted = await sendPhotos({
+        drive,
+        waiting,
+        inPlan,
+        parents: stored.base?.parents ?? [],
+        folders: stored.folders ?? {},
+        load: (path) => db.photo(key, path),
+        saveFolders: (folders) => db.update(key, (now) => ({ ...now, folders })),
+        done: async (path) => {
+          await forget(path);
+          const bytes = await db.photo(key, path);
+          if (bytes) await db.cachePhoto(key, { path, bytes }, this.now);
+        },
+      });
+      return null;
+    } catch (error) {
+      const status = error instanceof DriveError && statusOf(error);
+      if (!status) throw error;
+      return status;
     }
   }
 }

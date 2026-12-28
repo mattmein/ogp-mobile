@@ -93,6 +93,9 @@ function flatten(objects: RawObject[], out: RawObject[] = []): RawObject[] {
   return out;
 }
 
+const layersWhere = (layers: unknown, is: (layer: Record<string, unknown>) => boolean): Set<string> =>
+  new Set((Array.isArray(layers) ? layers : []).filter(isDict).filter(is).map((layer) => text(layer.id)));
+
 export function parsePlan(source: string): PlanModel {
   let data: unknown;
   try {
@@ -203,12 +206,8 @@ export function parsePlan(source: string): PlanModel {
     firstFrost: text(frost.first_fall_frost) || null,
     latitude: num(location.latitude),
     objects,
-    hiddenLayers: new Set(
-      (Array.isArray(data.layers) ? data.layers : [])
-        .filter(isDict)
-        .filter((layer) => layer.visible === false)
-        .map((layer) => text(layer.id)),
-    ),
+    hiddenLayers: layersWhere(data.layers, (layer) => layer.visible === false),
+    lockedLayers: layersWhere(data.layers, (layer) => layer.locked === true),
     plants,
     beds,
     plantById,
@@ -217,6 +216,12 @@ export function parsePlan(source: string): PlanModel {
     propagationOverrides: dict(data.propagation_overrides) as PlanModel['propagationOverrides'],
     harvestLogs: dict(data.harvest_logs),
     pestLogs: dict(data.pest_disease_logs),
+    journalNotes: dict(data.garden_journal_notes),
+    manualTasks: dict(data.manual_tasks),
+    taskStates: dict(data.task_states),
+    taskCompletions: (Array.isArray(data.task_completions) ? data.task_completions : []).filter(
+      (id) => typeof id === 'string',
+    ),
   };
 }
 

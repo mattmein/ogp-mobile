@@ -4,6 +4,7 @@ import { formatDate, type T } from '../i18n';
 import type { StoredPlan } from '../store/db';
 import { UiIcon } from './icons';
 import { Sheet } from './Sheet';
+import { waitingCount } from './status';
 
 export function StartScreen(props: {
   plans: StoredPlan[];
@@ -45,7 +46,7 @@ export function StartScreen(props: {
                     <span class="row-title">{plan.name.replace(/\.ogp$/i, '')}</span>
                     <span class="row-sub">
                       {plan.source === 'drive' ? 'Google Drive' : t('localOnly')}
-                      {plan.ops.length > 0 && ` · ${t('pending', { n: plan.ops.length })}`}
+                      {waitingCount(plan) > 0 && ` · ${t('pending', { n: waitingCount(plan) })}`}
                       {plan.source === 'local' &&
                         ` · ${formatDate(plan.openedAt.slice(0, 10), lang, true)}`}
                     </span>
@@ -120,7 +121,7 @@ export function StartScreen(props: {
               <strong>{removing.name}</strong>
             </p>
             <p>{t(removing.source === 'drive' ? 'removeAsk' : 'removeAskLocal')}</p>
-            {removing.ops.length > 0 && <p class="error">{t('removeAskPending')}</p>}
+            {waitingCount(removing) > 0 && <p class="error">{t('removeAskPending')}</p>}
             <div class="actions">
               <button type="button" class="button quiet" onClick={() => setRemoving(null)}>
                 {t('cancel')}

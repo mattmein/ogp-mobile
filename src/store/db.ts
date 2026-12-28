@@ -1,6 +1,7 @@
 /** The plans on this device (IndexedDB). */
 import type { DriveFile } from '../cloud/drive';
-import type { HarvestOp } from '../core/types';
+import type { Folders } from '../cloud/photos';
+import type { Op } from '../core/types';
 import type { LedgerItem } from './ledger';
 
 /** An upload; until the revision list was checked, it may have replaced somebody's save. */
@@ -28,7 +29,7 @@ export interface StoredPlan {
   baseText: string;
   base: DriveFile | null;
   /** Not yet in the cloud. */
-  ops: HarvestOp[];
+  ops: Op[];
   /** Written down before each upload, and taken out once it is checked. */
   uploads: Upload[];
   /** An upload has replaced a desktop save for good, and the user has not been told. */
@@ -38,7 +39,20 @@ export interface StoredPlan {
   openedAt: string;
   /** Local plans: changed since the last export. */
   unsaved: boolean;
+  /** Paths of the photos that are not yet in the cloud. Plans of an older app have none. */
+  photos?: string[];
+  /** Where in Drive photos go. */
+  folders?: Folders;
 }
+
+/** A picture on this device. Its bytes, because Safari has lost blobs in its database. */
+export interface StoredPhoto {
+  /** Path in the plan, for example `pest_photos/….jpg`. */
+  path: string;
+  bytes: ArrayBuffer;
+}
+/** `idleSince` only where Drive has the picture, too: those may go when there are too many. */
+type PhotoRecord = StoredPhoto & { planKey: string; idleSince?: string };
 
 export type StoreErrorKind =
   /** The browser gives no storage: private mode, blocked, or its database is broken. */
@@ -59,7 +73,11 @@ export class StoreError extends Error {
 }
 
 const NAME = 'ogp-mobile';
-const STORE = 'plans';
+const PLANS = 'plans';
+const PHOTOS = 'photos';
+const IDLE = 'idleSince';
+/** Pictures kept although Drive has them. */
+const IDLE_LIMIT = 40;
 
 const storeError = (cause: unknown): StoreError => {
   if (cause instanceof StoreError) return cause;
@@ -74,44 +92,51 @@ export class PlanDb {
 
   /** Latest opened first. */
   async list(): Promise<StoredPlan[]> {
-    const plans = await this.run<StoredPlan[]>('readonly', (store, done) => {
+    const plans = await this.run<StoredPlan[]>('readonly', ({ plans: store }, done) => {
       store.getAll().onsuccess = ({ target }) => done(resultOf(target));
     });
     return plans.sort((a, b) => (a.openedAt < b.openedAt ? 1 : -1));
   }
 
   get(key: string): Promise<StoredPlan | undefined> {
-    return this.run('readonly', (store, done) => {
-      store.get(key).onsuccess = ({ target }) => done(resultOf(target));
+    return this.run('readonly', ({ plans }, done) => {
+      plans.get(key).onsuccess = ({ target }) => done(resultOf(target));
     });
   }
 
   put(plan: StoredPlan): Promise<void> {
-    return this.run('readwrite', (store, done) => {
-      store.put(plan);
+    return this.run('readwrite', ({ plans }, done) => {
+      plans.put(plan);
       done();
     });
   }
 
   delete(key: string): Promise<void> {
-    return this.run('readwrite', (store, done) => {
-      store.delete(key);
+    return this.run('readwrite', ({ plans, photos }, done) => {
+      plans.delete(key);
+      photos.delete(IDBKeyRange.bound([key], [key, []]));
       done();
     });
   }
 
   /**
    * Reads, changes and writes in one transaction, so a second tab cannot lose an entry.
-   * `change` must not wait for anything: IndexedDB would close the transaction.
+   * `change` must not wait for anything: IndexedDB would close the transaction. A photo is
+   * stored together with the entry it belongs to, or not at all.
    */
-  update(key: string, change: (plan: StoredPlan) => StoredPlan): Promise<StoredPlan> {
-    return this.run('readwrite', (store, done, fail) => {
+  update(
+    key: string,
+    change: (plan: StoredPlan) => StoredPlan,
+    photo?: StoredPhoto,
+  ): Promise<StoredPlan> {
+    return this.run('readwrite', ({ plans: store, photos }, done, fail) => {
       store.get(key).onsuccess = ({ target }) => {
         const plan = resultOf<StoredPlan | undefined>(target);
         if (!plan) return fail(new StoreError('missing'));
         try {
           const changed = change(plan);
           store.put(changed);
+          if (photo) photos.put({ ...photo, planKey: key } satisfies PhotoRecord);
           done(changed);
         } catch (error) {
           fail(error instanceof DOMException ? storeError(error) : error);
@@ -120,10 +145,42 @@ export class PlanDb {
     });
   }
 
+  // -- photos
+
+  photo(planKey: string, path: string): Promise<ArrayBuffer | null> {
+    return this.run('readonly', ({ photos }, done) => {
+      photos.get([planKey, path]).onsuccess = ({ target }) =>
+        done(resultOf<PhotoRecord | undefined>(target)?.bytes ?? null);
+    });
+  }
+
+  /** A picture that Drive has: kept for the next look at it, and gone when it gets crowded. */
+  cachePhoto(planKey: string, photo: StoredPhoto, now: Date): Promise<void> {
+    return this.run('readwrite', ({ photos }, done) => {
+      photos.put({ ...photo, planKey, idleSince: now.toISOString() } satisfies PhotoRecord);
+      photos.index(IDLE).getAllKeys().onsuccess = ({ target }) => {
+        // Oldest first. What still waits for Drive has no date and is not in this index.
+        for (const key of resultOf<IDBValidKey[]>(target).slice(0, -IDLE_LIMIT)) photos.delete(key);
+      };
+      done();
+    });
+  }
+
+  dropPhoto(planKey: string, path: string): Promise<void> {
+    return this.run('readwrite', ({ photos }, done) => {
+      photos.delete([planKey, path]);
+      done();
+    });
+  }
+
   /** Resolves when the transaction is complete, not when the request is. */
   private async run<T>(
     mode: IDBTransactionMode,
-    work: (store: IDBObjectStore, done: (value: T) => void, fail: (error: unknown) => void) => void,
+    work: (
+      stores: { plans: IDBObjectStore; photos: IDBObjectStore },
+      done: (value: T) => void,
+      fail: (error: unknown) => void,
+    ) => void,
   ): Promise<T> {
     const transaction = await this.begin(mode);
     return new Promise<T>((resolve, reject) => {
@@ -137,7 +194,8 @@ export class PlanDb {
         transaction.abort();
       };
       try {
-        work(transaction.objectStore(STORE), (value) => (result = value), fail);
+        const stores = { plans: transaction.objectStore(PLANS), photos: transaction.objectStore(PHOTOS) };
+        work(stores, (value) => (result = value), fail);
       } catch (error) {
         fail(storeError(error));
       }
@@ -148,7 +206,7 @@ export class PlanDb {
     const known = this.connection !== null;
     const db = await this.open();
     try {
-      return db.transaction(STORE, mode);
+      return db.transaction([PLANS, PHOTOS], mode);
     } catch (error) {
       // iOS drops the connection of an app that was in the background: open it anew once.
       this.connection = null;
@@ -167,8 +225,12 @@ export class PlanDb {
 
   private connect(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
-      const request = this.factory().open(NAME, 1);
-      request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'key' });
+      const request = this.factory().open(NAME, 2);
+      request.onupgradeneeded = ({ oldVersion }) => {
+        const db = request.result;
+        if (oldVersion < 1) db.createObjectStore(PLANS, { keyPath: 'key' });
+        db.createObjectStore(PHOTOS, { keyPath: ['planKey', 'path'] }).createIndex(IDLE, IDLE);
+      };
       request.onerror = () => reject(request.error);
       request.onblocked = () => reject(new StoreError('blocked'));
       request.onsuccess = () => {

@@ -12,8 +12,32 @@ export interface CalendarRow {
   start: IsoDate;
   end: IsoDate;
   count: number;
+  /** So many more of the species stand outside the bed that is shown: a tick is about them, too. */
+  others: number;
   /** Names of the beds it concerns; empty when a single bed is shown anyway. */
   places: string[];
+}
+
+export function calendarRow(plan: PlanModel, task: Task, lang: Lang, bedId: string | null): CalendarRow {
+  const all = task.bedId ? [] : plan.plants.filter((p) => p.speciesKey === task.speciesKey && p.calendar);
+  const plants = bedId ? all.filter((p) => p.bedId === bedId) : all;
+  const bedIds = task.bedId ? [task.bedId] : [...new Set(plants.map((p) => p.bedId ?? ''))];
+  const first = plants[0];
+  return {
+    id: task.id,
+    label: first ? speciesLabel(first, lang) : (task.name ?? task.speciesKey),
+    speciesKey: task.speciesKey,
+    start: task.start,
+    end: task.end,
+    count: plants.length,
+    others: all.length - plants.length,
+    places: bedId
+      ? []
+      : bedIds.flatMap((id) => {
+          const bed = plan.bedById.get(id);
+          return bed ? [bedLabel(bed, lang)] : [];
+        }),
+  };
 }
 
 export function calendarSections(
@@ -25,29 +49,7 @@ export function calendarSections(
   return ACTIVITY_KINDS.flatMap((kind) => {
     const rows = tasks
       .filter((task) => task.kind === kind)
-      .map((task): CalendarRow => {
-        const plants = task.bedId
-          ? []
-          : plan.plants.filter(
-              (p) => p.speciesKey === task.speciesKey && p.calendar && (!bedId || p.bedId === bedId),
-            );
-        const bedIds = task.bedId ? [task.bedId] : [...new Set(plants.map((p) => p.bedId ?? ''))];
-        const first = plants[0];
-        return {
-          id: task.id,
-          label: first ? speciesLabel(first, lang) : (task.name ?? task.speciesKey),
-          speciesKey: task.speciesKey,
-          start: task.start,
-          end: task.end,
-          count: plants.length,
-          places: bedId
-            ? []
-            : bedIds.flatMap((id) => {
-                const bed = plan.bedById.get(id);
-                return bed ? [bedLabel(bed, lang)] : [];
-              }),
-        };
-      })
+      .map((task) => calendarRow(plan, task, lang, bedId))
       .sort((a, b) => a.start.localeCompare(b.start) || a.label.localeCompare(b.label, lang));
     return rows.length ? [{ kind, rows }] : [];
   });

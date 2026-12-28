@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { tasksForYear, tasksInMonth } from '../src/core/calendar';
-import { applyOps } from '../src/core/harvest';
+import { applyOps } from '../src/core/changes';
 import { parsePlan } from '../src/core/plan';
 import type { HarvestOp } from '../src/core/types';
 import { parseQuantity } from '../src/ui/HarvestSheet';

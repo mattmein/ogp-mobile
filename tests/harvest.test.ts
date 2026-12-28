@@ -1,14 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { adoptEntries, applyOps, desktopSave, PlanWriteError } from '../src/core/changes';
 import {
-  adoptEntries,
-  applyOps,
-  desktopSave,
   desktopSpeciesFor,
   entriesOf,
   formatQuantity,
   harvestNoteText,
-  PlanWriteError,
   unitLabel,
   UNITS,
 } from '../src/core/harvest';
@@ -397,11 +394,11 @@ describe('refuses to write', () => {
   it.each([
     ['newer-version', plan({ version: '1.6' })],
     ['newer-version', plan({ version: 2.5 })],
-    ['bad-harvest-data', plan({ harvest_logs: [] })],
-    ['bad-harvest-data', plan({ harvest_logs: null })],
-    ['bad-harvest-data', plan({ harvest_logs: { [CARROT]: 'x' } })],
-    ['bad-harvest-data', plan({ harvest_logs: { [CARROT]: { records: {} } } })],
-    ['bad-harvest-data', plan({ garden_journal_notes: [] })],
+    ['bad-records', plan({ harvest_logs: [] })],
+    ['bad-records', plan({ harvest_logs: null })],
+    ['bad-records', plan({ harvest_logs: { [CARROT]: 'x' } })],
+    ['bad-records', plan({ harvest_logs: { [CARROT]: { records: {} } } })],
+    ['bad-records', plan({ garden_journal_notes: [] })],
     ['not-a-plan', '{"a": 1}'],
     ['not-a-plan', '[]'],
     ['not-json', plan({}).slice(0, -1)],

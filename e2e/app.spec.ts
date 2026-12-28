@@ -42,6 +42,93 @@ test('reads a plan: calendar by month, for the garden and for one bed', async ({
   await expect(page.getByRole('button', { name: /^März 2027/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('swipes the months over New Year and comes back to today', async ({ page }) => {
+  await openPlan(page);
+  const strip = page.locator('.strip');
+  const january = strip.getByRole('button', { name: /^Januar 2028/ });
+  await expect(page.locator('.year-name').filter({ hasText: '2027' })).toBeInViewport();
+  await strip.evaluate((box) => box.scrollBy(box.clientWidth / 2, 0));
+  await expect(january).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.year-name').filter({ hasText: '2028' })).toBeInViewport();
+  await january.click();
+  await expect(page.locator('.legend')).toContainText('Januar 2028');
+
+  await strip.evaluate((box) => box.scrollBy(box.clientWidth, 0));
+  await expect(january).not.toBeInViewport();
+  await page.getByRole('button', { name: 'Heute' }).click();
+  await expect(strip.getByRole('button', { name: /^Mai 2027/ })).toBeInViewport({ ratio: 1 });
+  await expect(strip.getByRole('button', { name: /^Mai 2027/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('shows the year as bars, with the exact dates and the way into the plan', async ({ page }) => {
+  await openPlan(page);
+  await showTab(page, 'Kalender');
+  await page.getByRole('button', { name: 'Jahr', exact: true }).click();
+  const chart = page.locator('.chart-scroll');
+  await expect(chart.locator('.bars').first()).toBeVisible();
+  // The rows stay readable wherever the months are.
+  await chart.evaluate((box) => box.scrollBy(box.clientWidth, 0));
+  await expect(chart.locator('.bars-name').first()).toBeInViewport({ ratio: 1 });
+
+  // The name, not the middle of the row: a row is as wide as all its years.
+  await chart.locator('.bars-name', { hasText: 'Möhre' }).click();
+  const dates = page.getByRole('dialog');
+  await expect(dates).toContainText('Direkt säen');
+  await expect(dates).toContainText('2028');
+  await dates.locator('.row').first().click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.legend')).toContainText('März 2028');
+  await expect(page.locator('.legend button')).toContainText('Möhre');
+  await expect(page.locator('.strip').getByRole('button', { name: /^März 2028/ })).toBeInViewport({ ratio: 1 });
+
+  // A month in the head of the chart opens its list.
+  await showTab(page, 'Kalender');
+  await chart.getByRole('button', { name: 'Mai 2028' }).click();
+  await expect(page.getByRole('heading', { name: 'Mai 2028' })).toBeVisible();
+  await expect(chart).toHaveCount(0);
+});
+
+test('comes back with the views that were chosen last', async ({ page }) => {
+  await openPlan(page);
+  const isOn = (name: string) =>
+    expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await isOn('Plan in 2D');
+  await page.getByRole('button', { name: 'Plan in 3D' }).click();
+  await showTab(page, 'Kalender');
+  await isOn('Monat');
+  await page.getByRole('button', { name: 'Jahr', exact: true }).click();
+  // A month tapped in the chart opens its list, which is no change of the favourite view.
+  await page.locator('.chart-scroll').getByRole('button', { name: 'Mai 2027' }).click();
+  await isOn('Monat');
+
+  await page.reload();
+  await expect(page.getByRole('img', { name: 'Gartenplan in 3D' })).toBeVisible();
+  await showTab(page, 'Kalender');
+  await isOn('Jahr');
+  await expect(page.locator('.chart-scroll .bars').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Monat', exact: true }).click();
+  await showTab(page, 'Plan');
+  await page.getByRole('button', { name: 'Plan in 2D' }).click();
+
+  await page.reload();
+  await isOn('Plan in 2D');
+  await showTab(page, 'Kalender');
+  await isOn('Monat');
+});
+
+test('gives the year the whole width on a phone on its side', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await openPlan(page);
+  await page.getByRole('button', { name: 'Jahr', exact: true }).click();
+  await expect(page.locator('.map')).toBeHidden();
+  expect((await page.locator('.chart-scroll').boundingBox())?.width).toBe(844);
+  // The way into the plan has to bring the plan back.
+  await page.locator('.bars-name', { hasText: 'Möhre' }).click();
+  await page.getByRole('dialog').locator('.row').first().click();
+  await expect(page.locator('.map')).toBeVisible();
+  await expect(page.locator('.legend button')).toContainText('Möhre');
+});
+
 test('shows a crop of the calendar in the plan', async ({ page }) => {
   await openPlan(page);
   await showTab(page, 'Kalender');
@@ -96,7 +183,7 @@ test('enters, changes and deletes a harvest, and hands the file out unharmed', a
   await expect(page.locator('.entry').first()).toContainText('3 g');
   await page.locator('.entry').first().click();
   await page.getByRole('button', { name: 'Löschen' }).click();
-  await expect(page.getByText('Diesen Ernteeintrag löschen?')).toBeVisible();
+  await expect(page.getByText('Diesen Eintrag löschen?')).toBeVisible();
   await page.getByRole('button', { name: 'Löschen' }).click();
   expect(records(JSON.parse(await exported())).map((r) => r.id).sort()).toEqual([...known].sort());
 });

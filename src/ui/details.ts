@@ -1,7 +1,7 @@
 /** What the plan knows about one plant, ready to print. Only what somebody or the library has filled in. */
 import { isDict, rawsOf, strictIsoDate } from '../core/plan';
 import { formatQuantity } from '../core/harvest';
-import type { IsoDate, Lang, PlanModel } from '../core/types';
+import type { IsoDate, Lang, PlanModel, TroubleEntry } from '../core/types';
 import { formatDate, formatSince, type T, type TextKey, wordFor } from '../i18n';
 
 export interface Fact {
@@ -121,35 +121,21 @@ export function plantFacts(plan: PlanModel, id: string, today: IsoDate, lang: La
   ].filter((found) => found.facts.length > 0 || found.notes);
 }
 
-export interface Trouble {
-  id: string;
-  title: string;
-  about: string;
-  isOver: boolean;
+/** A pest or disease in a title and a line of small print. */
+export function troubleText(entry: TroubleEntry, lang: Lang, t: T): { title: string; about: string } {
+  const date = strictIsoDate(entry.date);
+  const severity = wordFor('level', entry.severity, lang).toLowerCase();
+  return {
+    title: entry.name.trim() || t(entry.what),
+    about: [
+      date && formatDate(date, lang, true),
+      entry.resolved ? t('resolved') : t('severity', { level: severity }),
+      entry.treatment.trim(),
+      entry.notes.trim(),
+    ].filter(Boolean).join(' · '),
+  };
 }
 
-/** Pests and diseases noted for this plant on the desktop: what is still going on first. */
-export function troublesOf(plan: PlanModel, id: string, lang: Lang, t: T): Trouble[] {
-  const history = plan.pestLogs[id];
-  const records = isDict(history) && Array.isArray(history.records) ? history.records.filter(isDict) : [];
-  return records
-    .map((record, i) => {
-      const date = strictIsoDate(record.date);
-      const isOver = record.resolved === true;
-      const kind = t(record.entry_type === 'disease' ? 'disease' : 'pest');
-      const severity = wordFor('level', text(record.severity), lang).toLowerCase();
-      return {
-        id: text(record.id) || String(i),
-        date: date ?? '',
-        title: text(record.name) || kind,
-        about: [
-          date && formatDate(date, lang, true),
-          isOver ? t('resolved') : severity && t('severity', { level: severity }),
-          text(record.treatment),
-          text(record.notes),
-        ].filter(Boolean).join(' · '),
-        isOver,
-      };
-    })
-    .sort((a, b) => Number(a.isOver) - Number(b.isOver) || b.date.localeCompare(a.date));
-}
+/** What is still going on comes first. */
+export const openFirst = <R extends { entry: TroubleEntry }>(rows: R[]): R[] =>
+  rows.toSorted((a, b) => Number(a.entry.resolved) - Number(b.entry.resolved));

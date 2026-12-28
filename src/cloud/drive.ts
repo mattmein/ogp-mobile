@@ -10,6 +10,15 @@ export interface DriveFile {
   trashed: boolean;
   /** Display name; Google fills it in for signed-in users only. */
   lastModifiedBy: string | null;
+  /** The folders it is in, as far as Google tells this app. */
+  parents: string[];
+}
+
+/** A picture or a folder. */
+export interface DriveItem {
+  id: string;
+  isFolder: boolean;
+  parents: string[];
 }
 
 export interface DriveRevision {
@@ -48,18 +57,22 @@ export class DriveError extends Error {
 const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const FILE_FIELDS =
-  'id,name,headRevisionId,md5Checksum,modifiedTime,trashed,' +
+  'id,name,parents,headRevisionId,md5Checksum,modifiedTime,trashed,' +
   'capabilities(canEdit,canModifyContent),lastModifyingUser(displayName)';
 /** Without a limit a dead connection keeps the request, and with it the sync, forever. */
 const READ_TIMEOUT_MS = 45_000;
 const WRITE_TIMEOUT_MS = 120_000;
 const RETRY_AFTER_MS = [500, 1500];
+const FOLDER = 'application/vnd.google-apps.folder';
+const JPEG = 'image/jpeg';
 
 type Raw = Record<string, unknown>;
 type Params = Record<string, string>;
 
 const raw = (value: unknown): Raw => (typeof value === 'object' && value !== null ? (value as Raw) : {});
 const text = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
+const texts = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : []).filter((item) => typeof item === 'string');
 const list = (value: unknown): Raw[] => (Array.isArray(value) ? value.map(raw) : []);
 
 function toFile(value: unknown): DriveFile {
@@ -75,6 +88,7 @@ function toFile(value: unknown): DriveFile {
     canEdit: can.canEdit === true && can.canModifyContent !== false,
     trashed: file.trashed === true,
     lastModifiedBy: text(raw(file.lastModifyingUser).displayName),
+    parents: texts(file.parents),
   };
 }
 
@@ -106,6 +120,7 @@ function decode(bytes: ArrayBuffer): string {
   }
 }
 
+const encode = (value: string) => new TextEncoder().encode(value);
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export class DriveClient {
@@ -119,7 +134,7 @@ export class DriveClient {
   /** The `.ogp` files this app may see: those picked in it before. Newest first. */
   async listPlans(): Promise<DriveFile[]> {
     const files = await this.pages(API, 'files', FILE_FIELDS, {
-      q: 'trashed = false',
+      q: `trashed = false and mimeType != '${JPEG}'`, // not every photo
       orderBy: 'modifiedTime desc',
       includeItemsFromAllDrives: 'true',
       supportsAllDrives: 'true',
@@ -163,6 +178,54 @@ export class DriveClient {
     });
     const init = { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: content };
     return toFile(parse(await this.send(url, init)));
+  }
+
+  // -- pictures and their folders. This app sees those it has made and those picked in it.
+
+  async findByName(name: string): Promise<DriveItem[]> {
+    const quoted = name.replace(/[\\']/g, '\\$&');
+    const items = await this.pages(API, 'files', 'id,mimeType,parents', {
+      q: `name = '${quoted}' and trashed = false`,
+      includeItemsFromAllDrives: 'true',
+      supportsAllDrives: 'true',
+    });
+    return items.map((item) => ({
+      id: text(item.id) ?? '',
+      isFolder: item.mimeType === FOLDER,
+      parents: texts(item.parents),
+    }));
+  }
+
+  async downloadBytes(id: string): Promise<ArrayBuffer> {
+    return this.get(fileUrl(id), { alt: 'media', supportsAllDrives: 'true' });
+  }
+
+  createFolder(name: string, parent: string): Promise<string> {
+    return this.create(API, {}, 'application/json', JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }));
+  }
+
+  /** Not repeated on failure: look for the name first, it may have arrived. */
+  uploadPhoto(name: string, parent: string, bytes: ArrayBuffer): Promise<string> {
+    const boundary = `ogp-${crypto.randomUUID()}`;
+    const head =
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+      `${JSON.stringify({ name, mimeType: JPEG, parents: [parent] })}\r\n` +
+      `--${boundary}\r\nContent-Type: ${JPEG}\r\n\r\n`;
+    const parts = [encode(head), new Uint8Array(bytes), encode(`\r\n--${boundary}--`)];
+    const body = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+    let at = 0;
+    for (const part of parts) {
+      body.set(part, at);
+      at += part.length;
+    }
+    return this.create(UPLOAD, { uploadType: 'multipart' }, `multipart/related; boundary=${boundary}`, body);
+  }
+
+  private async create(url: string, params: Params, type: string, body: BodyInit): Promise<string> {
+    const target = withParams(url, { ...params, supportsAllDrives: 'true', fields: 'id' });
+    const id = text(parse(await this.send(target, { method: 'POST', headers: { 'Content-Type': type }, body })).id);
+    if (!id) throw new DriveError('server', 'unreadable answer');
+    return id;
   }
 
   private async pages(url: string, key: string, fields: string, params: Params = {}): Promise<Raw[]> {

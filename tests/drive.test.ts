@@ -54,6 +54,21 @@ describe('reading', () => {
     expect(names).toEqual(['Garten.ogp', 'BALKON.OGP', 'Hof.ogp']);
   });
 
+  it('finds a photo by any name, and keeps photos out of the plans', async () => {
+    const { drive, anna, ben } = setUp();
+    const folder = drive.addFolder('Garten', 'garden', [], { anna: 'writer', ben: 'reader' });
+    folder.openToApp = true;
+    const name = "Anna's \\ Möhre.ogp";
+    const bytes = Uint8Array.from({ length: 256 }, (_, i) => i);
+    const id = await anna.uploadPhoto(name, 'garden', bytes.buffer);
+    expect(await anna.findByName(name)).toEqual([{ id, isFolder: false, parents: ['garden'] }]);
+    expect(new Uint8Array(await anna.downloadBytes(id))).toEqual(bytes);
+    expect((await anna.listPlans()).map((file) => file.name)).toEqual(['Garten.ogp']);
+    expect(await ben.findByName(name)).toEqual([]);
+    expect((await failure(ben.createFolder('x', 'garden'))).kind).toBe('forbidden');
+    expect((await failure(anna.createFolder('x', 'elsewhere'))).kind).toBe('notFound');
+  });
+
   it('reads the content and every revision of it', async () => {
     const { drive, file, anna } = setUp();
     drive.pageSize = 1;

@@ -14,6 +14,9 @@ export type ActivityKind =
   | 'succession_sow'
   | 'succession_clear';
 
+/** What a month can hold: work from the calendar, and what the gardener has written down. */
+export type WorkKind = ActivityKind | 'own';
+
 /** One raw object of the `.ogp` file. Only read what you check. */
 export interface RawObject {
   type?: string;
@@ -93,6 +96,8 @@ export interface PlanModel {
   objects: RawObject[];
   /** Ids of layers the desktop hides. */
   hiddenLayers: Set<string>;
+  /** Ids of layers the desktop does not let anybody change. */
+  lockedLayers: Set<string>;
   /** File order, members of groups included. */
   plants: Plant[];
   beds: Bed[];
@@ -105,6 +110,14 @@ export interface PlanModel {
   harvestLogs: Record<string, unknown>;
   /** Raw `pest_disease_logs` value. */
   pestLogs: Record<string, unknown>;
+  /** Raw `garden_journal_notes` value. */
+  journalNotes: Record<string, unknown>;
+  /** Raw `manual_tasks` value: the gardener's own tasks. */
+  manualTasks: Record<string, unknown>;
+  /** Raw `task_states` value, by the task's id. */
+  taskStates: Record<string, unknown>;
+  /** Ids from `task_completions`, all that old plans know about what is done. */
+  taskCompletions: string[];
 }
 
 /** One dated thing to do. */
@@ -134,30 +147,90 @@ export interface HarvestEntry {
   journalNoteId: string | null;
 }
 
+/** One pest or disease of a plant or bed, as the desktop stores it. */
+export interface TroubleEntry {
+  id: string;
+  date: IsoDate;
+  what: 'pest' | 'disease';
+  name: string;
+  /** Stable key: low, medium or high. */
+  severity: string;
+  treatment: string;
+  notes: string;
+  resolved: boolean;
+  /** Path beside the plan, `pest_photos/…`. */
+  photo: string | null;
+}
+
+/** One note of the garden journal. It belongs to a place in the plan, not to a plant. */
+export interface NoteEntry {
+  id: string;
+  date: IsoDate;
+  text: string;
+  /** Path beside the plan, `journal_photos/…`. */
+  photo: string | null;
+  /** In the plan's centimetres. */
+  x: number;
+  y: number;
+  /** The pin's own id among the objects; null when it has none. */
+  pinId: string | null;
+}
+
+/** Something the gardener wants to do, as the desktop stores it. */
+export interface OwnTask {
+  id: string;
+  /** Empty: some day. */
+  date: IsoDate | '';
+  title: string;
+  notes: string;
+  bedId: string | null;
+}
+
+/** What the plan knows about a task of either kind. A task without one is open. */
+export interface Tick {
+  /** `tickId` of the task. */
+  id: string;
+  status: 'open' | 'done' | 'dismissed';
+  doneDate: string | null;
+  /** The desktop hides the task until then. */
+  snoozeUntil: string | null;
+}
+
+export type Entry = HarvestEntry | TroubleEntry | NoteEntry | OwnTask | Tick;
+
 /**
- * A harvest change that is replayed onto the newest file text. The app never writes
- * "its" copy of a plan; it repeats these on whatever is in the cloud now.
+ * A change that is replayed onto the newest file text. The app never writes "its" copy of
+ * a plan; it repeats these on whatever is in the cloud now.
  */
-export type HarvestOp =
-  | {
-      type: 'add';
-      opId: string;
-      targetId: string;
-      speciesKey: string;
-      speciesName: string;
-      entry: HarvestEntry;
-      noteText: string;
-    }
+export type Op = HarvestOp | TroubleOp | NoteOp | OwnTaskOp | TickOp;
+
+/** Harvests came first: a change that still waits on somebody's phone has no `kind`. */
+export type HarvestOp = { kind?: undefined; opId: string; targetId: string } & (
+  | { type: 'add'; speciesKey: string; speciesName: string; entry: HarvestEntry; noteText: string }
   | {
       type: 'edit';
-      opId: string;
-      targetId: string;
       entry: HarvestEntry;
       noteText: string;
       /** The entry the user saw when editing: tells a foreign change apart. */
       base: HarvestEntry;
     }
-  | { type: 'delete'; opId: string; targetId: string; base: HarvestEntry };
+  | { type: 'delete'; base: HarvestEntry }
+);
+export type TroubleOp = { kind: 'trouble'; opId: string; targetId: string } & Change<TroubleEntry>;
+/** Its target is the note itself. */
+export type NoteOp = { kind: 'note'; opId: string; targetId: string } & Change<NoteEntry>;
+/** Its target is the task itself. */
+export type OwnTaskOp = { kind: 'task'; opId: string; targetId: string } & Change<OwnTask>;
+/** Its target is the task it is about. The last tick stands: nobody is asked about it. */
+export type TickOp = { kind: 'tick'; opId: string; targetId: string } & (
+  | { type: 'add'; entry: Tick }
+  | { type: 'delete'; base: Tick }
+);
+
+type Change<E> =
+  | { type: 'add'; entry: E }
+  | { type: 'edit'; entry: E; base: E }
+  | { type: 'delete'; base: E };
 
 export type OpOutcome =
   /** Written into the text. */
@@ -171,5 +244,5 @@ export interface OpResult {
   opId: string;
   outcome: OpOutcome;
   /** For `conflict`: what the file says now, null when the entry is gone. */
-  current?: HarvestEntry | null;
+  current?: Entry | null;
 }

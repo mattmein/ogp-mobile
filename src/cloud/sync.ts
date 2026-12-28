@@ -6,9 +6,9 @@
  * hold, and writes only when the two differ; the next round checks the result. The
  * revision list tells whether an upload has replaced somebody's save.
  */
-import { adoptEntries, applyOps, desktopSave } from '../core/harvest';
+import { adoptEntries, applyOps, desktopSave } from '../core/changes';
 import { isDict, parsePlan, PlanFormatError } from '../core/plan';
-import type { HarvestOp } from '../core/types';
+import type { Op } from '../core/types';
 import type { StoredPlan, Upload } from '../store/db';
 import { DriveError, type DriveClient, type DriveFile, type DriveRevision } from './drive';
 
@@ -54,7 +54,7 @@ export interface SyncOutcome extends Checks {
   /** The file in the cloud, if it could be read. */
   head: Version | null;
   /** The changes it shows. The others wait, or are in conflict. */
-  confirmed: HarvestOp[];
+  confirmed: Op[];
 }
 
 export interface Version {
@@ -95,7 +95,7 @@ export async function syncPlan(input: SyncInput): Promise<SyncOutcome> {
   }
 }
 
-function statusOf({ kind, reason }: DriveError): SyncOutcome['status'] | null {
+export function statusOf({ kind, reason }: DriveError): SyncOutcome['status'] | null {
   switch (kind) {
     case 'auth':
     case 'offline':
@@ -215,9 +215,9 @@ const isNewerPlan = (error: unknown): boolean =>
  * between was saved after our last look, and our upload has replaced it. Returns what the
  * file should hold instead of `text`, which is the head or what an earlier check made of it:
  *
- * - The app changes harvest entries only, so every version goes back to one desktop save,
+ * - The app changes entries only, so every version goes back to one desktop save,
  *   and the newest of these stands as a whole.
- * - New harvest entries of all versions involved are kept.
+ * - New entries of all versions involved are kept.
  *
  * A changed or deleted entry can fall back here; the device that did it finds out through
  * its ledger.

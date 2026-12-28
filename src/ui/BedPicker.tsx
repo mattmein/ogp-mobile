@@ -1,5 +1,6 @@
 import { bedLabel } from '../core/names';
-import type { Lang, PlanModel } from '../core/types';
+import { ownTasksOf } from '../core/tasks';
+import type { Bed, Lang, PlanModel } from '../core/types';
 import type { T } from '../i18n';
 import { Sheet } from './Sheet';
 
@@ -13,8 +14,10 @@ export function BedPicker(props: {
 }) {
   const { plan, bedId, lang, t, onPick } = props;
   // A bed with nothing in it has nothing to show.
+  const isUsed = ({ id, plantIds }: Bed) =>
+    plantIds.length > 0 || plan.succession.some((s) => s.bedId === id) || ownTasksOf(plan, id).length > 0;
   const beds = plan.beds
-    .filter((bed) => bed.plantIds.length || plan.succession.some((s) => s.bedId === bed.id))
+    .filter(isUsed)
     .map((bed) => ({ id: bed.id, label: bedLabel(bed, lang), count: bed.plantIds.length }))
     .sort((a, b) => a.label.localeCompare(b.label, lang, { numeric: true }));
   return (
