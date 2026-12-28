@@ -83,7 +83,7 @@ test('writes down an own task for a bed, changes and deletes it', async ({ conte
 
   await card.getByRole('button', { name: 'Aufgabe eintragen' }).click();
   await expect(page.getByLabel('Beet').locator('option:checked')).toHaveText('Hochbeet 1');
-  await page.getByRole('button', { name: 'Schließen', exact: true }).last().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Schließen' }).click();
 
   await page.getByRole('tab', { name: 'Kalender' }).click();
   await expect(box(page, 'Tomaten anbinden')).toBeChecked();

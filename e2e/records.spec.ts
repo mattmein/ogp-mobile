@@ -116,6 +116,7 @@ test('pins a note to a place in the plan', async ({ context }) => {
   expect(note).toMatchObject({ text: 'Viele Hummeln', date: '2027-07-10' });
   expect(cloud().objects.at(-1)).toMatchObject({ type: 'journal_pin', note_id: note?.id, x: note?.scene_x });
 
+  await page.waitForTimeout(350); // sooner, this and the tap on the tree would be a double tap
   await page.locator('.pv-pin path').click();
   await expect(page.getByLabel('Was ist dir aufgefallen?')).toHaveValue('Viele Hummeln');
   await page.getByRole('button', { name: 'Löschen' }).click();
