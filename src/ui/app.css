@@ -216,6 +216,15 @@ button:disabled { cursor: default; }
 .month-title { font-size: 1.05rem; padding: 4px 2px 6px; }
 .list { padding: 4px max(12px, env(safe-area-inset-right)) 24px max(12px, env(safe-area-inset-left)); }
 .activity + .activity { margin-top: 18px; }
+/* As many columns as there is room for. The month fills one after the other ... */
+.flow, .board { max-width: 1240px; margin: 0 auto; }
+.flow { columns: 3 330px; column-gap: 14px; }
+.flow > :not(.activity) { column-span: all; }
+.flow > .activity { break-inside: avoid; margin: 0 0 18px; }
+/* ... but where lines unfold, nothing may hop into the next column. */
+.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); align-items: start; gap: 18px 14px; }
+.board > :not(.activity) { grid-column: 1 / -1; }
+.board > .activity { max-width: 640px; min-width: 0; margin: 0; }
 .activity h3 { display: flex; align-items: center; gap: 10px; font-size: 1rem; padding: 6px 2px; }
 .activity > ul { background: var(--surface); border-radius: var(--radius); overflow: hidden; }
 .activity > ul > li + li { border-top: 1px solid var(--line); }
@@ -433,33 +442,38 @@ details[open] { display: grid; gap: 10px; }
   .sheet { margin: auto; border-radius: 22px; }
 }
 
-/* Same limit as WIDE in PlanScreen.tsx. Tablet: the plan stays visible, the lists sit beside it. */
+/* Tablets, and phones on their side: tabs and months need no lines of their own. */
 @media (min-width: 840px) {
-  .app { grid-template: auto auto auto 1fr / 1fr clamp(350px, 36vw, 440px); }
-  .bar, .scope { grid-column: 1 / -1; }
-  .stage { display: contents; }
-  .pane.map { grid-area: 3 / 1 / 5 / 2; }
-  .pane.scroll, .chart-pane { grid-area: 4 / 2; }
-  .pane-head { display: flex; justify-content: center; padding: 2px 12px 8px; }
-  .tabs { grid-area: 3 / 2; border: 0; background: none; padding: 0 12px 6px; gap: 6px; }
-  .tabs button { grid-auto-flow: column; justify-content: center; align-items: center; gap: 8px; min-height: 44px; padding: 0; border-radius: 22px; font-size: .95rem; }
-  .tabs button[aria-selected='true'] { background: var(--surface); }
+  .app { grid-template: auto auto minmax(0, 1fr) / auto minmax(0, 1fr) auto minmax(0, 1fr); }
+  .app > * { grid-column: 1 / -1; }
+  .bar { display: contents; }
+  .bar > *, .app > .tabs { grid-row: 1; margin-top: calc(4px + env(safe-area-inset-top)); }
+  .bar > .icon-button { margin-inline-start: max(6px, env(safe-area-inset-left)); }
+  .bar h1 { align-self: center; padding-inline: 4px 12px; }
+  .bar .status { grid-column: 4; justify-self: end; max-width: 100%; margin-inline-end: max(6px, env(safe-area-inset-right)); }
+  .app > .tabs { grid-column: 3; align-self: center; grid-auto-columns: auto; gap: 4px; border: 0; padding: 0; background: none; }
+  .tabs button {
+    grid-auto-flow: column; justify-content: center; align-items: center; gap: 8px;
+    height: 44px; padding: 0 16px; border-radius: 22px; font-size: .95rem; font-weight: 600;
+  }
+  .tabs button[aria-selected='true'] { font-weight: 600; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+  .scope { grid-template-columns: fit-content(260px) auto minmax(0, 1fr) auto; gap: 16px; padding-top: 4px; }
+  .scope-side { display: contents; }
+  .scope .switch { grid-area: 1 / 4; }
+  .strip { grid-area: 1 / 3; }
+  .scope:not(:has(.switch)) .strip { grid-column-end: -1; }
   .info { inset: auto auto 16px 16px; width: min(380px, calc(100% - 32px)); }
-  .scope { grid-template-columns: fit-content(260px) auto minmax(0, 1fr); gap: 16px; }
-  .strip { grid-column: auto; }
 }
-
-/* A phone on its side: every line counts, and the year gets the whole width (`LOW` in PlanScreen.tsx). */
+@media (min-width: 840px) and (max-width: 1000px) {
+  .tabs .icon { display: none; }
+}
+/* A phone on its side: every line counts. */
+@media (max-height: 520px) {
+  .dimension { right: calc(72px + env(safe-area-inset-right)); }
+  .info { max-height: calc(100% - 54px); }
+}
 @media (max-height: 520px) and (max-width: 839px) {
   .tabs button { grid-auto-flow: column; justify-content: center; align-items: center; gap: 8px; padding: 6px 0; }
-}
-@media (max-height: 520px) and (min-width: 840px) {
-  .with-chart .map, .with-chart .strip { display: none; }
-  .with-chart .scope { grid-column: 1; }
-  .with-chart .tabs { grid-area: 2 / 2; }
-  .with-chart .chart-pane { grid-area: 3 / 1 / 5 / 3; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
-  .with-chart .chart-legend { grid-area: 1 / 1; align-items: center; }
-  .with-chart .chart-scroll { grid-area: 2 / 1 / 3 / 3; }
 }
 
 /* A mouse cannot swipe: it gets the bar to drag. */

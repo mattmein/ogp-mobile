@@ -63,7 +63,7 @@ export function HarvestView(props: {
     .filter((row) => !row.edible && !row.entries.length).length;
 
   return (
-    <div class="list">
+    <div class="list board">
       {groups.map((group) => {
         const rows = group.rows.filter((row) => all || row.edible || row.entries.length);
         const title = group.gone ? t('removedPlant') : (group.title ?? t('noBed'));

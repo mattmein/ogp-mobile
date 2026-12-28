@@ -40,7 +40,7 @@ export function JournalView(props: {
     </div>
   );
   return (
-    <div class="list">
+    <div class="list board">
       <section class="activity">
         {head(t('troubles'), 'trouble')}
         {open.length === 0 && <p class="muted none">{t('noTroubles')}</p>}

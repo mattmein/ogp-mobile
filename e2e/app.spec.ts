@@ -4,11 +4,8 @@ import { expect, type Page, test } from '@playwright/test';
 import { preview } from 'vite';
 
 const PLAN = 'tests/fixtures/plans/raised-bed.de.ogp';
-const isWide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 840;
-const showTab = async (page: Page, name: 'Plan' | 'Kalender' | 'Ernte') => {
-  if (name === 'Plan' && isWide(page)) return; // always visible there
-  await page.getByRole('tab', { name }).click();
-};
+const showTab = (page: Page, name: 'Plan' | 'Kalender' | 'Ernte' | 'Tagebuch') =>
+  page.getByRole('tab', { name }).click();
 
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', (error) => {
@@ -28,8 +25,6 @@ test('reads a plan: calendar by month, for the garden and for one bed', async ({
   await openPlan(page);
   await showTab(page, 'Kalender');
   await expect(page.getByRole('button', { name: /^Mai 2027/ })).toHaveAttribute('aria-pressed', 'true');
-  // Side by side on a tablet, one at a time on a phone.
-  await expect(page.locator('.map')).toBeVisible({ visible: isWide(page) });
   const garden = await page.locator('.activity .row').count();
   expect(garden).toBeGreaterThan(0);
 
@@ -116,16 +111,29 @@ test('comes back with the views that were chosen last', async ({ page }) => {
   await isOn('Monat');
 });
 
-test('gives the year the whole width on a phone on its side', async ({ page }) => {
-  await page.setViewportSize({ width: 844, height: 390 });
+test('gives every tab the whole width, also on a phone on its side', async ({ page }) => {
   await openPlan(page);
+  const map = page.locator('.map');
+  for (const size of [page.viewportSize() ?? { width: 0, height: 0 }, { width: 844, height: 390 }]) {
+    await page.setViewportSize(size);
+    const widthOf = async (selector: string) => (await page.locator(selector).boundingBox())?.width;
+    await showTab(page, 'Plan');
+    expect(await widthOf('.map')).toBe(size.width);
+    for (const tab of ['Kalender', 'Ernte', 'Tagebuch'] as const) {
+      await showTab(page, tab);
+      await expect(map).toBeHidden();
+      expect(await widthOf('.pane.scroll')).toBe(size.width);
+    }
+    const tabs = await page.getByRole('tab').evaluateAll((all) => all.map((tab) => tab.getBoundingClientRect().top));
+    expect(new Set(tabs).size).toBe(1);
+  }
+  await showTab(page, 'Kalender');
   await page.getByRole('button', { name: 'Jahr', exact: true }).click();
-  await expect(page.locator('.map')).toBeHidden();
   expect((await page.locator('.chart-scroll').boundingBox())?.width).toBe(844);
   // The way into the plan has to bring the plan back.
   await page.locator('.bars-name', { hasText: 'Möhre' }).click();
   await page.getByRole('dialog').locator('.row').first().click();
-  await expect(page.locator('.map')).toBeVisible();
+  await expect(map).toBeVisible();
   await expect(page.locator('.legend button')).toContainText('Möhre');
 });
 

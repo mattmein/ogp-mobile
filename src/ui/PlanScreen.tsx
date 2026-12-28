@@ -78,21 +78,6 @@ function useToday(): IsoDate {
   return today;
 }
 
-/** The same limit as in app.css: from here on plan and lists stand side by side. */
-const WIDE = '(min-width: 840px)';
-/** As in app.css: a phone on its side, where the year hides the plan. */
-const LOW = '(max-height: 520px)';
-function useWide(): boolean {
-  const [wide, setWide] = useState(() => matchMedia(WIDE).matches);
-  useEffect(() => {
-    const query = matchMedia(WIDE);
-    const update = () => setWide(query.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-  return wide;
-}
-
 function useSnapshot(session: PlanSession): Snapshot {
   const [, redraw] = useState(0);
   useEffect(() => session.subscribe(() => redraw((n) => n + 1)), [session]);
@@ -126,9 +111,7 @@ export function PlanScreen(props: {
   const today = useToday();
   const thisMonth = { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) };
 
-  const wide = useWide();
-  const [chosenTab, setTab] = useState<Tab>('plan');
-  const tab = wide && chosenTab === 'plan' ? 'calendar' : chosenTab;
+  const [tab, setTab] = useState<Tab>('plan');
   const [shown, setShown] = useState<Month>(thisMonth);
   const { year, month } = shown;
   // Only the choice at a switch is kept for the next start, not where a tap in the chart leads.
@@ -350,7 +333,7 @@ export function PlanScreen(props: {
   const startPlacing = (what: 'trouble' | 'note') => {
     setSelected(null);
     setPlacing(what);
-    if (!wide) setTab('plan');
+    setTab('plan');
   };
   const takePlace = (at: Point, id: string | null) => {
     if (placing === 'note') addNoteAt(at, id);
@@ -422,7 +405,7 @@ export function PlanScreen(props: {
   );
 
   return (
-    <div class={showsChart ? 'app with-chart' : 'app'}>
+    <div class="app">
       <header class="bar">
         <button type="button" class="icon-button" aria-label={t('back')} onClick={props.onBack}>
           <UiIcon name="back" />
@@ -449,10 +432,10 @@ export function PlanScreen(props: {
           <button type="button" class="now-button" onClick={() => showMonth(thisMonth)}>
             {t('today')}
           </button>
-          {!wide && tab === 'calendar' && spanSwitch}
+          {tab === 'calendar' && spanSwitch}
         </div>
-        {/* On a phone the chart brings its own months. */}
-        {(wide || !showsChart) && (
+        {/* The chart brings its own months. */}
+        {!showsChart && (
           <MonthStrip
             years={years}
             shown={shown}
@@ -467,7 +450,7 @@ export function PlanScreen(props: {
       </div>
 
       <div class="stage">
-        <main class="pane map" hidden={!wide && tab !== 'plan'}>
+        <main class="pane map" hidden={tab !== 'plan'}>
           <div class={placing ? 'legend placing' : 'legend'} role={placing ? 'status' : undefined}>
             {placing ? (
               <>
@@ -548,7 +531,6 @@ export function PlanScreen(props: {
           )}
         </main>
         <div class={`pane ${showsChart ? 'chart-pane' : 'scroll'}`} hidden={tab === 'plan'}>
-          {wide && tab === 'calendar' && <div class="pane-head">{spanSwitch}</div>}
           {!canEnter && (
             <p class="note newer">{t(plan.readOnly ? 'newerFile' : 'viewerFile')}</p>
           )}
@@ -607,7 +589,6 @@ export function PlanScreen(props: {
               onShowTask={(task) => {
                 showMonth({ year: Number(task.start.slice(0, 4)), month: Number(task.start.slice(5, 7)) });
                 showSpecies(task.speciesKey);
-                if (matchMedia(LOW).matches) setSpan('month');
               }}
             />
           ) : (
@@ -632,7 +613,7 @@ export function PlanScreen(props: {
       </div>
 
       <nav class="tabs" role="tablist">
-        {!wide && tabButton('plan')}
+        {tabButton('plan')}
         {tabButton('calendar')}
         {tabButton('harvest')}
         {tabButton('journal')}

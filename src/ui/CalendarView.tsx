@@ -101,7 +101,7 @@ export function CalendarView(props: {
 
   const isEmpty = !sections.length && !own.length && !late.own.length && !late.work.length;
   return (
-    <div class="list">
+    <div class="list flow">
       <div class="list-head">
         <h2 class="month-title">{formatMonth(year, month, lang)}</h2>
         {ticks.set && (

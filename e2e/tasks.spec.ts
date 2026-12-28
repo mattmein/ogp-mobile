@@ -72,9 +72,7 @@ test('writes down an own task for a bed, changes and deletes it', async ({ conte
   // The bed shows it in the plan until it is done.
   await page.getByRole('button', { name: 'Ganzer Garten' }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^Hochbeet 1/ }).click();
-  if (await page.getByRole('tab', { name: 'Plan', exact: true }).isVisible()) {
-    await page.getByRole('tab', { name: 'Plan', exact: true }).click();
-  }
+  await page.getByRole('tab', { name: 'Plan', exact: true }).click();
   await page.locator(`[data-id="${bed}"]`).first().click({ position: { x: 4, y: 4 } });
   const card = page.locator('.info');
   await expect(card).toContainText('Tomaten anbinden');
