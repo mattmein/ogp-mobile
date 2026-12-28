@@ -1,0 +1,93 @@
+import { hasFrostDates } from '../core/calendar';
+import { plantLabel } from '../core/names';
+import type { HarvestEntry, IsoDate, Lang, Plant, PlanModel, Task } from '../core/types';
+import type { T } from '../i18n';
+import { plantFacts, troublesOf } from './details';
+import { Entries, totalsText } from './HarvestView';
+import { PlantDates, plantSubtitle } from './InfoCard';
+import type { HarvestRow } from './rows';
+import { Sheet } from './Sheet';
+
+/** Everything the plan knows about one plant, over the whole screen. */
+export function PlantPage(props: {
+  plan: PlanModel;
+  plant: Plant;
+  /** Tasks of the shown year for the whole garden. */
+  tasks: Task[];
+  year: number;
+  today: IsoDate;
+  /** Its line in the harvest list: a tree alone, others with their kind in the same bed. */
+  row: HarvestRow | undefined;
+  canEnter: boolean;
+  lang: Lang;
+  t: T;
+  onHarvest: () => void;
+  onEdit: (targetId: string, entry: HarvestEntry) => void;
+  onClose: () => void;
+}) {
+  const { plan, plant, tasks, year, today, row, lang, t } = props;
+  const total = row ? totalsText(row, year, lang) : '';
+  const hasDates = tasks.some((task) => !task.bedId && task.speciesKey === plant.speciesKey);
+  const troubles = troublesOf(plan, plant.id, lang, t);
+  return (
+    <Sheet isPage title={plantLabel(plant, lang)} closeLabel={t('backToPlan')} onClose={props.onClose}>
+      <p class="muted">{plantSubtitle(plan, plant, lang)}</p>
+      <div class="cards">
+        <section class="card">
+          <h3>{t('dates', { year })}</h3>
+          {hasDates ? (
+            <PlantDates plant={plant} tasks={tasks} lang={lang} />
+          ) : (
+            <p class="muted">{t(hasFrostDates(plan) ? 'noDates' : 'noFrost')}</p>
+          )}
+        </section>
+        <section class="card">
+          <h3>{t('harvest')}</h3>
+          {total && <p>{t('yearTotal', { year, total })}</p>}
+          {row && row.targetIds.length > 1 && (
+            <p class="muted">{t(plant.bedId ? 'allOfBed' : 'allOutside', { n: row.targetIds.length })}</p>
+          )}
+          {row?.entries.length ? (
+            <Entries row={row} canEnter={props.canEnter} lang={lang} onEdit={props.onEdit} />
+          ) : (
+            <p class="muted">{t('noHarvest')}</p>
+          )}
+          {props.canEnter && (
+            <button type="button" class="button" onClick={props.onHarvest}>
+              {t('addHarvest')}
+            </button>
+          )}
+        </section>
+        {troubles.length > 0 && (
+          <section class="card">
+            <h3>{t('troubles')}</h3>
+            <ul class="troubles">
+              {troubles.map((trouble) => (
+                <li key={trouble.id} class={trouble.isOver ? 'muted' : ''}>
+                  <strong>{trouble.title}</strong>
+                  <span class="row-sub">{trouble.about}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {plantFacts(plan, plant.id, today, lang, t).map(({ title, facts, notes }) => (
+          <section key={title} class="card">
+            <h3>{t(title)}</h3>
+            {facts.length > 0 && (
+              <dl class="facts">
+                {facts.map(({ label, value }) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {notes && <p class="own-words">{notes}</p>}
+          </section>
+        ))}
+      </div>
+    </Sheet>
+  );
+}

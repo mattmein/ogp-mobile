@@ -2,11 +2,12 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { UiIcon } from './icons';
 
-/** A native modal dialog: bottom sheet on a phone, centred card on a tablet. */
+/** A native modal dialog: bottom sheet on a phone, centred card on a tablet, or the whole screen. */
 export function Sheet(props: {
   title: string;
   closeLabel: string;
   onClose: () => void;
+  isPage?: boolean;
   children: ComponentChildren;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -30,21 +31,21 @@ export function Sheet(props: {
   return (
     <dialog
       ref={ref}
-      class="sheet"
+      class={props.isPage ? 'sheet page' : 'sheet'}
       aria-label={props.title}
       onCancel={(event) => {
         event.preventDefault();
         props.onClose();
       }}
       onClick={(event) => {
-        if (event.target === ref.current) props.onClose();
+        if (!props.isPage && event.target === ref.current) props.onClose();
       }}
     >
       <div class="sheet-body">
         <header class="sheet-head">
           <h2>{props.title}</h2>
           <button type="button" class="icon-button" aria-label={props.closeLabel} onClick={props.onClose}>
-            <UiIcon name="close" />
+            <UiIcon name={props.isPage ? 'back' : 'close'} />
           </button>
         </header>
         {props.children}

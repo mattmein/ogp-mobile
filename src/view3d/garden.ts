@@ -15,6 +15,7 @@ import {
 } from 'three';
 import { type Bounds, boundsOf, type Drawable, type Point } from '../core/geometry';
 import { ownFill, type Paint } from '../core/colors';
+import { rawsOf } from '../core/plan';
 import type { ActivityKind, IsoDate, PlanModel, RawObject } from '../core/types';
 import { heightOf, plantHeight, surfaceOf } from './heights';
 import { lookOf, seasonOf } from './looks';
@@ -112,16 +113,6 @@ function layer(): Layer & {
       group.removeFromParent();
     },
   };
-}
-
-export function rawsOf(plan: PlanModel): Map<string, RawObject> {
-  const all = new Map<string, RawObject>();
-  const walk = (raw: RawObject) => {
-    if (raw.item_id && !all.has(raw.item_id)) all.set(raw.item_id, raw);
-    raw.children?.forEach(walk);
-  };
-  plan.objects.forEach(walk);
-  return all;
 }
 
 /** The outline of a surface; a round one as a polygon. */

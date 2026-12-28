@@ -8,7 +8,7 @@ const de = {
   calendar: 'Kalender',
   harvest: 'Ernte',
   wholeGarden: 'Ganzer Garten',
-  noBed: 'Ohne Beet',
+  noBed: 'Außerhalb der Beete',
   chooseArea: 'Bereich wählen',
   yourPlans: 'Deine Pläne',
   openDrive: 'Aus Google Drive öffnen',
@@ -120,6 +120,50 @@ const de = {
   fit: 'Einpassen',
   language: 'English',
   yearTotal: '{year}: {total}',
+  details: 'Details',
+  backToPlan: 'Zurück zum Plan',
+  dates: 'Termine {year}',
+  noDates: 'Für diese Pflanze stehen keine Termine im Plan.',
+  allOfBed: 'Alle {n} Pflanzen in diesem Beet zusammen',
+  allOutside: 'Alle {n} Pflanzen außerhalb der Beete zusammen',
+  noHarvest: 'Noch nichts eingetragen.',
+  troubles: 'Schädlinge und Krankheiten',
+  pest: 'Schädling',
+  disease: 'Krankheit',
+  severity: 'Befall {level}',
+  resolved: 'erledigt',
+  thisPlant: 'Diese Pflanze',
+  variety: 'Sorte',
+  planted: 'Gepflanzt',
+  removed: 'Entfernt',
+  heightNow: 'Höhe jetzt',
+  widthNow: 'Breite jetzt',
+  spacing: 'Pflanzabstand',
+  care: 'Standort und Pflege',
+  sun: 'Licht',
+  water: 'Wasserbedarf',
+  nutrients: 'Nährstoffe',
+  soilPh: 'pH-Wert des Bodens',
+  soil: 'Boden',
+  frost: 'Frost',
+  zone: 'Zone {value}',
+  sowing: 'Aussaat',
+  seedDepth: 'Saattiefe',
+  germinationTemp: 'Keimt bei',
+  germination: 'Keimdauer',
+  maturity: 'Bis zur Reife',
+  species: 'Art',
+  botanical: 'Botanisch',
+  family: 'Familie',
+  cycle: 'Lebensdauer',
+  height: 'Höhe',
+  width: 'Breite',
+  growth: 'Wachstum',
+  pollination: 'Bestäubung',
+  edibleParts: 'Essbar',
+  uses: 'Nutzen',
+  days: '{n} Tage',
+  from: 'ab {value}',
 };
 
 type Texts = Record<keyof typeof de, string>;
@@ -243,6 +287,50 @@ const en: Texts = {
   fit: 'Fit to screen',
   language: 'Deutsch',
   yearTotal: '{year}: {total}',
+  details: 'Details',
+  backToPlan: 'Back to the plan',
+  dates: 'Dates {year}',
+  noDates: 'The plan has no dates for this plant.',
+  allOfBed: 'All {n} plants in this bed together',
+  allOutside: 'All {n} plants outside the beds together',
+  noHarvest: 'Nothing entered yet.',
+  troubles: 'Pests and diseases',
+  pest: 'Pest',
+  disease: 'Disease',
+  severity: 'severity {level}',
+  resolved: 'resolved',
+  thisPlant: 'This plant',
+  variety: 'Variety',
+  planted: 'Planted',
+  removed: 'Removed',
+  heightNow: 'Height now',
+  widthNow: 'Width now',
+  spacing: 'Planting distance',
+  care: 'Site and care',
+  sun: 'Light',
+  water: 'Water needs',
+  nutrients: 'Nutrients',
+  soilPh: 'Soil pH',
+  soil: 'Soil',
+  frost: 'Frost',
+  zone: 'zone {value}',
+  sowing: 'Sowing',
+  seedDepth: 'Seed depth',
+  germinationTemp: 'Germinates at',
+  germination: 'Germination',
+  maturity: 'To maturity',
+  species: 'Species',
+  botanical: 'Botanical name',
+  family: 'Family',
+  cycle: 'Life cycle',
+  height: 'Height',
+  width: 'Width',
+  growth: 'Growth',
+  pollination: 'Pollination',
+  edibleParts: 'Edible',
+  uses: 'Uses',
+  days: '{n} days',
+  from: 'from {value}',
 };
 
 const texts = { de, en } satisfies Record<Lang, Texts>;
@@ -269,6 +357,64 @@ export const activityNames: Record<Lang, Record<ActivityKind, string>> = {
     succession_clear: 'Clear (succession)',
   },
 };
+
+/** What the plan stores as an English key; the German words are those of the desktop. */
+const words: Record<string, readonly [de: string, en: string]> = {
+  'sun.full_sun': ['Volle Sonne', 'Full sun'],
+  'sun.partial_sun': ['Teilsonne', 'Partial sun'],
+  'sun.partial_shade': ['Halbschatten', 'Partial shade'],
+  'sun.full_shade': ['Vollschatten', 'Full shade'],
+  'level.low': ['Niedrig', 'Low'],
+  'level.medium': ['Mittel', 'Medium'],
+  'level.high': ['Hoch', 'High'],
+  'level.fixer': ['aus der Luft', 'from the air'],
+  'nutrients.heavy': ['Starkzehrer', 'Heavy feeder'],
+  'nutrients.medium': ['Mittelzehrer', 'Medium feeder'],
+  'nutrients.light': ['Schwachzehrer', 'Light feeder'],
+  'nutrients.fixer': ['Sammler (Hülsenfrüchtler)', 'Fixer (legume)'],
+  'frost.hardy': ['Winterhart', 'Hardy'],
+  'frost.half-hardy': ['Bedingt winterhart', 'Half-hardy'],
+  'frost.tender': ['Frostempfindlich', 'Tender'],
+  'cycle.annual': ['Einjährig', 'Annual'],
+  'cycle.biennial': ['Zweijährig', 'Biennial'],
+  'cycle.perennial': ['Mehrjährig', 'Perennial'],
+  'growth.slow': ['Langsam', 'Slow'],
+  'growth.medium': ['Mittel', 'Medium'],
+  'growth.fast': ['Schnell', 'Fast'],
+  'pollination.self_fertile': ['Selbstfruchtbar', 'Self-fertile'],
+  'pollination.partially_self_fertile': ['Teilweise selbstfruchtbar', 'Partially self-fertile'],
+  'pollination.self_sterile': ['Selbststeril, braucht einen Partner', 'Self-sterile, needs a partner'],
+  'pollination.triploid': ['Triploid, steriler Pollen', 'Triploid, sterile pollen'],
+  'flower.hermaphrodite': ['', ''], // nearly all are: not worth a line
+  'flower.monoecious': ['Einhäusig', 'Monoecious'],
+  'flower.dioecious_male': ['Zweihäusig, männlich', 'Dioecious, male'],
+  'flower.dioecious_female': ['Zweihäusig, weiblich', 'Dioecious, female'],
+  'parts.leaves': ['Blätter', 'Leaves'],
+  'parts.roots': ['Wurzeln', 'Roots'],
+  'parts.flowers': ['Blüten', 'Flowers'],
+  'parts.fruit': ['Früchte', 'Fruit'],
+  'parts.seeds': ['Samen', 'Seeds'],
+  'parts.bulb': ['Zwiebel', 'Bulb'],
+  'parts.pods': ['Hülsen', 'Pods'],
+  'parts.stems': ['Stiele', 'Stems'],
+  'parts.tubers': ['Knollen', 'Tubers'],
+  'uses.nitrogen_fixer': ['Stickstofffixierer', 'Nitrogen fixer'],
+  'uses.dynamic_accumulator': ['Dynamischer Akkumulator', 'Dynamic accumulator'],
+  'uses.pollinator_attractor': ['Bestäuberfreundlich', 'Pollinator attractor'],
+  'uses.pest_deterrent': ['Schädlingsabwehr', 'Pest deterrent'],
+  'uses.ground_cover': ['Bodendecker', 'Ground cover'],
+  'uses.mulch_maker': ['Mulchlieferant', 'Mulch maker'],
+  'uses.windbreak': ['Windschutz', 'Windbreak'],
+  'uses.hedgerow': ['Heckenpflanze', 'Hedgerow'],
+  'uses.animal_feed': ['Tierfutter', 'Animal feed'],
+  'uses.medicinal': ['Heilpflanze', 'Medicinal'],
+  'uses.dye': ['Färbepflanze', 'Dye'],
+  'uses.fiber': ['Faserpflanze', 'Fiber'],
+};
+
+/** A word nobody has foreseen is shown as it is written in the plan. */
+export const wordFor = (kind: string, token: string, lang: Lang): string =>
+  words[`${kind}.${token}`]?.[lang === 'de' ? 0 : 1] ?? token.replaceAll('_', ' ');
 
 const LANG_KEY = 'ogp-mobile.lang';
 
@@ -316,6 +462,18 @@ export function formatDate(iso: IsoDate, lang: Lang, withYear = false): string {
     ...(withYear ? { year: 'numeric' } : {}),
     timeZone: 'UTC',
   }).format(utc(iso));
+}
+
+/** "vor 8 Monaten", "in 3 Tagen": in the largest unit that still says enough. */
+export function formatSince(day: IsoDate, today: IsoDate, lang: Lang): string {
+  const days = Math.round((utc(day).getTime() - utc(today).getTime()) / 86_400_000);
+  const [n, unit] =
+    Math.abs(days) < 60
+      ? ([days, 'day'] as const)
+      : Math.abs(days) < 730
+        ? ([Math.trunc(days / 30.44), 'month'] as const)
+        : ([Math.trunc(days / 365.25), 'year'] as const);
+  return new Intl.RelativeTimeFormat(lang, { numeric: unit === 'day' ? 'auto' : 'always' }).format(n, unit);
 }
 
 /** "4. – 18. März": the browser's own range format knows what may be left out. */

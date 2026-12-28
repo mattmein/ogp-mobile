@@ -216,7 +216,19 @@ export function parsePlan(source: string): PlanModel {
     succession,
     propagationOverrides: dict(data.propagation_overrides) as PlanModel['propagationOverrides'],
     harvestLogs: dict(data.harvest_logs),
+    pestLogs: dict(data.pest_disease_logs),
   };
+}
+
+/** The objects as they are in the file, by id, members of groups included. */
+export function rawsOf(plan: PlanModel): Map<string, RawObject> {
+  const all = new Map<string, RawObject>();
+  const walk = (raw: RawObject) => {
+    if (raw.item_id && !all.has(raw.item_id)) all.set(raw.item_id, raw);
+    raw.children?.forEach(walk);
+  };
+  plan.objects.forEach(walk);
+  return all;
 }
 
 /** Desktop: core/plan_timeline.plant_present. */

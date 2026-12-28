@@ -16,7 +16,9 @@ import { HarvestView, totalsText } from './HarvestView';
 import { UiIcon } from './icons';
 import { InfoCard } from './InfoCard';
 import { MonthStrip } from './MonthStrip';
+import { PlantPage } from './PlantPage';
 import { PlanView } from './PlanView';
+import { harvestGroups } from './rows';
 import { SyncSheet } from './SyncSheet';
 import { needsAttention, statusText } from './status';
 
@@ -103,7 +105,12 @@ export function PlanScreen(props: {
   const [year, setYear] = useState(thisMonth.year);
   const [month, setMonth] = useState(thisMonth.month);
   const [chosenBed, setBed] = useState<string | null>(null);
-  const [selectedId, setSelected] = useState<string | null>(null);
+  const [selectedId, select] = useState<string | null>(null);
+  const [isDetailed, setDetailed] = useState(false);
+  const setSelected = (id: string | null) => {
+    select(id);
+    setDetailed(false);
+  };
   const [dimension, setDimension] = useState<Dimension>('2d');
   const PlanView3D = useView3D(dimension === '3d', (error) => {
     setDimension('2d');
@@ -172,6 +179,21 @@ export function PlanScreen(props: {
       unit: last?.entry.unit ?? lastUnit(),
     });
   };
+
+  const selectedPlant = plan.plantById.get(selectedId ?? '');
+  const selectedBed = plan.bedById.get(selectedPlant?.bedId ?? selectedId ?? '');
+  /** Its line in the harvest list, where the carrots of one bed are counted together. */
+  const selectedRow = useMemo(
+    () =>
+      harvestGroups(plan, lang, null, today)
+        .flatMap((group) => group.rows)
+        .find((row) => selectedId && row.targetIds.includes(selectedId)),
+    [plan, lang, today, selectedId],
+  );
+  const selectedTitle = selectedPlant ? plantLabel(selectedPlant, lang) : selectedBed ? bedLabel(selectedBed, lang) : '';
+  const selectedPlace = selectedPlant ? (selectedBed ? bedLabel(selectedBed, lang) : '') : t('wholeBed');
+  const harvestSelected = () =>
+    selectedId && enterHarvest(selectedId, selectedTitle, selectedPlace, selectedRow?.targetIds ?? [selectedId]);
 
   const canEnter = !plan.readOnly && stored.base?.canEdit !== false;
   const save = async (targetId: string, base: HarvestEntry | null, draft: HarvestDraft) => {
@@ -315,23 +337,14 @@ export function PlanScreen(props: {
               selectedId={selectedId}
               tasks={gardenTasks}
               year={year}
-              harvested={totalsText({ entries: entriesOf(plan.harvestLogs, [selectedId]) }, year, lang)}
+              harvested={totalsText(selectedRow ?? { entries: [] }, year, lang)}
               bedIsOpen={bedId !== null}
               canEnter={canEnter}
               lang={lang}
               t={t}
-              onHarvest={() => {
-                const plant = plan.plantById.get(selectedId);
-                const own = plan.bedById.get(selectedId);
-                const place = plan.bedById.get(plant?.bedId ?? '');
-                enterHarvest(
-                  selectedId,
-                  plant ? plantLabel(plant, lang) : own ? bedLabel(own, lang) : '',
-                  own ? t('wholeBed') : place ? bedLabel(place, lang) : t('noBed'),
-                  [selectedId],
-                );
-              }}
+              onHarvest={harvestSelected}
               onOpenBed={showBed}
+              onDetails={() => setDetailed(true)}
               onClose={() => setSelected(null)}
             />
           )}
@@ -388,6 +401,25 @@ export function PlanScreen(props: {
         {tabButton('harvest')}
       </nav>
 
+      {selectedPlant && isDetailed && (
+        <PlantPage
+          plan={plan}
+          plant={selectedPlant}
+          tasks={gardenTasks}
+          year={year}
+          today={today}
+          row={selectedRow}
+          canEnter={canEnter}
+          lang={lang}
+          t={t}
+          onHarvest={harvestSelected}
+          onEdit={(targetId, entry) =>
+            setOpen({ sheet: 'harvest', title: selectedTitle, place: selectedPlace, targetId, entry, unit: entry.unit })
+          }
+          onClose={() => setDetailed(false)}
+        />
+      )}
+      {/* After the page, so that they open on top of it. */}
       {open?.sheet === 'beds' && (
         <BedPicker plan={plan} bedId={bedId} lang={lang} t={t} onPick={showBed} onClose={() => setOpen(null)} />
       )}

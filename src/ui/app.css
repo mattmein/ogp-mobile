@@ -196,7 +196,12 @@ button:disabled { cursor: default; }
 .info header { display: flex; justify-content: space-between; gap: 8px; }
 .info header > div { padding-top: 6px; }
 .info h3 { font-size: 1.12rem; }
+.info header > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .info .icon-button { margin: -4px -6px 0 0; }
+.more {
+  display: flex; align-items: center; gap: 4px; flex: none; align-self: start; height: 40px; margin-top: -2px;
+  padding: 0 10px 0 14px; border-radius: 20px; background: var(--accent-soft); font-size: .9rem; font-weight: 600;
+}
 .dates { display: grid; gap: 4px; }
 .dates > div { display: flex; justify-content: space-between; gap: 12px; }
 .dates dt { display: flex; align-items: center; gap: 8px; }
@@ -244,6 +249,36 @@ details[open] { display: grid; gap: 10px; }
 .attention { display: grid; gap: 14px; }
 .attention li { padding: 12px 0; border-top: 1px solid var(--line); display: grid; gap: 8px; }
 .versus { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; }
+
+/* ---- one plant over the whole screen ---- */
+.sheet.page {
+  inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border-radius: 0;
+  background: var(--bg);
+}
+.page .sheet-body {
+  max-width: 980px; min-height: 100%; margin: 0 auto;
+  padding: 0 max(12px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+}
+.page .sheet-head {
+  position: sticky; top: 0; z-index: 1; flex-direction: row-reverse; justify-content: flex-end; gap: 2px;
+  margin: 0 -8px; padding-top: calc(4px + env(safe-area-inset-top)); background: var(--bg);
+}
+.page .sheet-head + p { padding: 0 4px 10px; }
+.cards { columns: 2 330px; column-gap: 12px; }
+.card {
+  display: grid; gap: 8px; break-inside: avoid; margin-bottom: 12px; padding: 12px 14px 14px;
+  border-radius: var(--radius); background: var(--surface);
+}
+.card h3 { font-size: 1rem; }
+.card .button { justify-self: start; }
+.card .entries { margin: 0 -14px; }
+.facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; }
+.facts > div + div { border-top: 1px solid var(--line); }
+.facts dt { color: var(--muted); }
+.facts dd { min-width: 0; text-align: end; overflow-wrap: anywhere; }
+.own-words { white-space: pre-line; overflow-wrap: anywhere; }
+.troubles { display: grid; gap: 8px; }
 
 /* ---- start ---- */
 .start {

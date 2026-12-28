@@ -103,6 +103,8 @@ export interface PlanModel {
   propagationOverrides: Record<string, Record<string, { start?: unknown; end?: unknown }>>;
   /** Raw `harvest_logs` value. */
   harvestLogs: Record<string, unknown>;
+  /** Raw `pest_disease_logs` value. */
+  pestLogs: Record<string, unknown>;
 }
 
 /** One dated thing to do. */
