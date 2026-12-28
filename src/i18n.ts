@@ -29,8 +29,13 @@ const de = {
   save: 'Speichern',
   delete: 'Löschen',
   edit: 'Bearbeiten',
-  prevYear: 'Vorheriges Jahr',
-  nextYear: 'Nächstes Jahr',
+  today: 'Heute',
+  calendarView: 'Kalenderansicht',
+  byMonth: 'Monat',
+  byYear: 'Jahr',
+  frostBoth: 'Frost bis {last}, ab {first}',
+  frostUntil: 'Frost bis {last}',
+  frostFrom: 'Frost ab {first}',
   nothingIn: 'Im {month} steht nichts an.',
   nextUp: 'Als Nächstes: {what}, {when}',
   noFrost:
@@ -196,8 +201,13 @@ const en: Texts = {
   save: 'Save',
   delete: 'Delete',
   edit: 'Edit',
-  prevYear: 'Previous year',
-  nextYear: 'Next year',
+  today: 'Today',
+  calendarView: 'Calendar view',
+  byMonth: 'Month',
+  byYear: 'Year',
+  frostBoth: 'Frost until {last}, from {first}',
+  frostUntil: 'Frost until {last}',
+  frostFrom: 'Frost from {first}',
   nothingIn: 'Nothing to do in {month}.',
   nextUp: 'Next: {what}, {when}',
   noFrost:
@@ -476,12 +486,20 @@ export function formatSince(day: IsoDate, today: IsoDate, lang: Lang): string {
   return new Intl.RelativeTimeFormat(lang, { numeric: unit === 'day' ? 'auto' : 'always' }).format(n, unit);
 }
 
+/** "März 2026" */
+export function formatMonth(year: number, month: number, lang: Lang): string {
+  return new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+    new Date(Date.UTC(year, month - 1, 15)),
+  );
+}
+
 /** "4. – 18. März": the browser's own range format knows what may be left out. */
-export function formatRange(start: IsoDate, end: IsoDate, lang: Lang): string {
-  if (start === end) return formatDate(start, lang);
+export function formatRange(start: IsoDate, end: IsoDate, lang: Lang, withYear = false): string {
+  if (start === end) return formatDate(start, lang, withYear);
   return new Intl.DateTimeFormat(lang, {
     day: 'numeric',
     month: 'short',
+    ...(withYear ? { year: 'numeric' } : {}),
     timeZone: 'UTC',
   }).formatRange(utc(start), utc(end));
 }

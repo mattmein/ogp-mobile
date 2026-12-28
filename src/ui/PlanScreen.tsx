@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type View3D from '../view3d/PlanView3D';
-import { ACTIVITY_KINDS, kindsByPlant, tasksForYear, tasksInMonth } from '../core/calendar';
+import { ACTIVITY_KINDS, kindsByPlant, tasksBetween, tasksForYear, tasksInMonth } from '../core/calendar';
 import { monthEnd, monthStart, todayIso } from '../core/dates';
 import { desktopSpeciesFor, entriesOf, harvestNoteText } from '../core/harvest';
 import { bedLabel, plantLabel, speciesLabel } from '../core/names';
 import { plantPresent } from '../core/plan';
 import type { HarvestEntry, IsoDate, Lang } from '../core/types';
-import { activityNames, type T } from '../i18n';
+import { activityNames, formatMonth, type T } from '../i18n';
 import type { PlanSession, Snapshot } from '../store/session';
 import { AttentionSheet } from './AttentionSheet';
 import { BedPicker } from './BedPicker';
@@ -15,15 +15,19 @@ import { HarvestSheet, type HarvestDraft } from './HarvestSheet';
 import { HarvestView, totalsText } from './HarvestView';
 import { UiIcon } from './icons';
 import { InfoCard } from './InfoCard';
-import { MonthStrip } from './MonthStrip';
 import { PlantPage } from './PlantPage';
 import { PlanView } from './PlanView';
 import { harvestGroups } from './rows';
 import { SyncSheet } from './SyncSheet';
 import { needsAttention, statusText } from './status';
+import { Switch } from './Switch';
+import { MonthStrip } from './TimeAxis';
+import { isInView, type Month, monthIndex, timelineYears } from './timeline';
+import { YearView } from './YearView';
 
 type Tab = 'plan' | 'calendar' | 'harvest';
 type Dimension = '2d' | '3d';
+type Span = 'month' | 'year';
 type Open =
   | { sheet: 'beds' | 'sync' | 'attention' }
   | {
@@ -57,6 +61,8 @@ function useToday(): IsoDate {
 
 /** The same limit as in app.css: from here on plan and lists stand side by side. */
 const WIDE = '(min-width: 840px)';
+/** As in app.css: a phone on its side, where the year hides the plan. */
+const LOW = '(max-height: 520px)';
 function useWide(): boolean {
   const [wide, setWide] = useState(() => matchMedia(WIDE).matches);
   useEffect(() => {
@@ -102,8 +108,12 @@ export function PlanScreen(props: {
   const wide = useWide();
   const [chosenTab, setTab] = useState<Tab>('plan');
   const tab = wide && chosenTab === 'plan' ? 'calendar' : chosenTab;
-  const [year, setYear] = useState(thisMonth.year);
-  const [month, setMonth] = useState(thisMonth.month);
+  const [shown, setShown] = useState<Month>(thisMonth);
+  const { year, month } = shown;
+  const [span, setSpan] = useState<Span>('month');
+  const showsChart = tab === 'calendar' && span === 'year';
+  /** Where the months stand, for the strip and the chart: changing between them moves nothing. */
+  const place = useRef<number | null>(null);
   const [chosenBed, setBed] = useState<string | null>(null);
   const [selectedId, select] = useState<string | null>(null);
   const [isDetailed, setDetailed] = useState(false);
@@ -124,9 +134,10 @@ export function PlanScreen(props: {
   const bed = bedId ? plan.bedById.get(bedId) : undefined;
 
   const gardenTasks = useMemo(() => tasksForYear(plan, year), [plan, year]);
+  const years = useMemo(() => timelineYears(plan, today), [plan, today]);
   const tasks = useMemo(
-    () => (bedId ? tasksForYear(plan, year, bedId) : gardenTasks),
-    [plan, year, bedId, gardenTasks],
+    () => tasksBetween(plan, monthStart(years[0] ?? year, 1), monthEnd(years.at(-1) ?? year, 12), bedId),
+    [plan, years, bedId],
   );
   const monthTasks = useMemo(() => tasksInMonth(tasks, year, month), [tasks, year, month]);
 
@@ -149,10 +160,16 @@ export function PlanScreen(props: {
   );
   const speciesPlant = species ? plan.plants.find((p) => p.speciesKey === species) : undefined;
 
-  const showMonth = (nextYear: number, nextMonth: number) => {
-    setYear(nextYear);
-    setMonth(nextMonth);
+  const showMonth = (next: Month) => {
+    // The view that opens next starts at this month, one that is open moves there.
+    if (place.current !== null && !isInView(monthIndex(next), place.current)) place.current = null;
+    setShown({ ...next }); // a new object even for the same month: it may have been swiped away
     setSpecies(null);
+  };
+  const showSpecies = (key: string) => {
+    setSpecies(key);
+    setSelected(null);
+    setTab('plan');
   };
   const showBed = (id: string | null) => {
     setBed(id);
@@ -245,6 +262,17 @@ export function PlanScreen(props: {
     selectedId,
     onSelect: setSelected,
   };
+  const spanSwitch = (
+    <Switch
+      label={t('calendarView')}
+      value={span}
+      onChange={setSpan}
+      options={[
+        { key: 'month', text: t('byMonth') },
+        { key: 'year', text: t('byYear') },
+      ]}
+    />
+  );
   const middleOfMonth = `${monthStart(year, month).slice(0, 8)}15`;
   const tabButton = (name: Tab) => (
     <button
@@ -259,7 +287,7 @@ export function PlanScreen(props: {
   );
 
   return (
-    <div class="app">
+    <div class={showsChart ? 'app with-chart' : 'app'}>
       <header class="bar">
         <button type="button" class="icon-button" aria-label={t('back')} onClick={props.onBack}>
           <UiIcon name="back" />
@@ -282,20 +310,30 @@ export function PlanScreen(props: {
           <span>{bed ? bedLabel(bed, lang) : t('wholeGarden')}</span>
           <UiIcon name="down" size={18} />
         </button>
-        <MonthStrip
-          year={year}
-          month={month}
-          thisMonth={thisMonth}
-          tasks={tasks}
-          lang={lang}
-          t={t}
-          onChange={showMonth}
-        />
+        <div class="scope-side">
+          <button type="button" class="now-button" onClick={() => showMonth(thisMonth)}>
+            {t('today')}
+          </button>
+          {!wide && tab === 'calendar' && spanSwitch}
+        </div>
+        {/* On a phone the chart brings its own months. */}
+        {(wide || !showsChart) && (
+          <MonthStrip
+            years={years}
+            shown={shown}
+            thisMonth={thisMonth}
+            place={place}
+            tasks={tasks}
+            lang={lang}
+            onPick={showMonth}
+          />
+        )}
       </div>
 
       <div class="stage">
         <main class="pane map" hidden={!wide && tab !== 'plan'}>
           <div class="legend">
+            <strong>{formatMonth(year, month, lang)}</strong>
             {species && (
               <button type="button" onClick={() => setSpecies(null)}>
                 {speciesPlant ? speciesLabel(speciesPlant, lang) : species}
@@ -318,19 +356,16 @@ export function PlanScreen(props: {
               {t('loading3d')}
             </p>
           )}
-          <div class="dimension" role="group" aria-label={t('view')}>
-            {(['2d', '3d'] as const).map((name) => (
-              <button
-                key={name}
-                type="button"
-                aria-pressed={dimension === name}
-                aria-label={t(name === '2d' ? 'view2d' : 'view3d')}
-                onClick={() => setDimension(name)}
-              >
-                {name.toUpperCase()}
-              </button>
-            ))}
-          </div>
+          <Switch
+            class="dimension"
+            label={t('view')}
+            value={dimension}
+            onChange={setDimension}
+            options={[
+              { key: '2d', text: '2D', label: t('view2d') },
+              { key: '3d', text: '3D', label: t('view3d') },
+            ]}
+          />
           {selectedId && (
             <InfoCard
               plan={plan}
@@ -349,7 +384,8 @@ export function PlanScreen(props: {
             />
           )}
         </main>
-        <div class="pane scroll" hidden={tab === 'plan'}>
+        <div class={`pane ${showsChart ? 'chart-pane' : 'scroll'}`} hidden={tab === 'plan'}>
+          {wide && tab === 'calendar' && <div class="pane-head">{spanSwitch}</div>}
           {!canEnter && (
             <p class="note newer">{t(plan.readOnly ? 'newerFile' : 'viewerFile')}</p>
           )}
@@ -376,6 +412,28 @@ export function PlanScreen(props: {
                 })
               }
             />
+          ) : showsChart ? (
+            <YearView
+              plan={plan}
+              tasks={tasks}
+              years={years}
+              shown={shown}
+              thisMonth={thisMonth}
+              today={today}
+              place={place}
+              bedId={bedId}
+              lang={lang}
+              t={t}
+              onPickMonth={(picked) => {
+                showMonth(picked);
+                setSpan('month');
+              }}
+              onShowTask={(task) => {
+                showMonth({ year: Number(task.start.slice(0, 4)), month: Number(task.start.slice(5, 7)) });
+                showSpecies(task.speciesKey);
+                if (matchMedia(LOW).matches) setSpan('month');
+              }}
+            />
           ) : (
             <CalendarView
               plan={plan}
@@ -385,11 +443,7 @@ export function PlanScreen(props: {
               bedId={bedId}
               lang={lang}
               t={t}
-              onShowSpecies={(key) => {
-                setSpecies(key);
-                setSelected(null);
-                setTab('plan');
-              }}
+              onShowSpecies={showSpecies}
             />
           )}
         </div>

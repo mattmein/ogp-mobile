@@ -90,26 +90,55 @@ button:disabled { cursor: default; }
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px;
   padding: 0 max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
 }
-.months { display: contents; }
 .area {
   justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; max-width: 100%;
   padding: 0 14px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line);
   font-weight: 600;
 }
 .area span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.year { display: flex; align-items: center; }
-.year .icon-button { width: 40px; }
-.year-number { font-weight: 600; font-variant-numeric: tabular-nums; }
-.month-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; }
+.scope-side { display: flex; align-items: center; gap: 8px; min-height: 46px; }
+.now-button {
+  min-height: 40px; padding: 0 12px; border-radius: 20px; font-size: .85rem; font-weight: 600; color: var(--accent);
+}
+
+/* The months of several years in one line; 12 of them are in view (MONTHS_IN_VIEW in timeline.ts). */
+.time { container-type: inline-size; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.time::-webkit-scrollbar { display: none; }
+.time-line { --month: calc(100cqi / 12); width: calc(var(--month) * var(--months)); }
+.strip { grid-column: 1 / -1; min-width: 0; margin-inline: -12px; }
+.axis { display: flex; }
+.axis-year {
+  position: relative; flex: none; width: calc(var(--month) * 12); display: grid;
+  grid-template: auto 1fr / repeat(12, minmax(0, 1fr));
+}
+/* The number stays at the edge until the next year pushes it out. */
+.year-name {
+  grid-column: 1 / -1; justify-self: start; position: sticky; left: 0; padding: 0 12px 2px 9px;
+  font-size: .85rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.axis-year + .axis-year::before {
+  content: ''; position: absolute; inset: 2px auto 2px -1px; width: 2px; border-radius: 1px; background: var(--accent);
+}
 .month {
   display: grid; grid-template-rows: auto 1fr; justify-items: center; gap: 4px;
-  min-width: 0; min-height: 52px; padding: 5px 0 6px; border-radius: 10px; font-size: .88rem;
+  min-width: 0; min-height: 52px; margin-inline: 1px; padding: 5px 0 6px; border-radius: 10px; font-size: .88rem;
 }
 .month.now .month-name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .month[aria-pressed='true'] { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--accent); font-weight: 700; }
 .month-name.wide { display: none; }
+@container (min-width: 500px) {
+  .month-name.wide { display: inline; }
+  .month-name.tight { display: none; }
+}
 .ticks { display: flex; flex-direction: column; justify-content: flex-start; gap: 1.5px; width: 62%; }
 .ticks i { height: 3px; border-radius: 2px; background: var(--act); }
+
+.switch {
+  display: flex; padding: 3px; border-radius: 23px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent); box-shadow: 0 0 0 1px var(--line);
+}
+.switch button { min-width: 46px; height: 40px; padding: 0 10px; border-radius: 20px; font-size: .85rem; font-weight: 600; }
+.switch button[aria-pressed='true'] { background: var(--accent); color: #fff; }
 
 .stage { min-height: 0; display: grid; }
 .pane { min-height: 0; min-width: 0; }
@@ -118,13 +147,7 @@ button:disabled { cursor: default; }
 /* After the display of `.map`, which would win otherwise. */
 .pane[hidden] { display: none; }
 /* 2D or 3D: in the corner of the picture it changes. */
-.dimension {
-  position: absolute; top: 46px; right: max(12px, env(safe-area-inset-right)); display: flex; padding: 3px;
-  border-radius: 23px; background: color-mix(in srgb, var(--surface) 88%, transparent);
-  box-shadow: 0 0 0 1px var(--line);
-}
-.dimension button { min-width: 46px; height: 40px; border-radius: 20px; font-size: .85rem; font-weight: 600; }
-.dimension button[aria-pressed='true'] { background: var(--accent); color: #fff; }
+.dimension { position: absolute; top: 46px; right: max(12px, env(safe-area-inset-right)); }
 .map-wait, .pv-broken { place-self: center; padding: 24px; text-align: center; }
 /* Always one line high, or the plan would jump from month to month. */
 .legend {
@@ -146,7 +169,48 @@ button:disabled { cursor: default; }
 }
 .tabs button[aria-selected='true'] { color: var(--accent); font-weight: 700; }
 
+/* ---- the year as bars ---- */
+.chart-pane { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); }
+.chart-legend {
+  grid-row: 2; display: flex; flex-wrap: wrap; gap: 5px 14px; font-size: .8rem;
+  padding: 2px max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left));
+}
+@media (max-height: 520px) {
+  .chart-legend { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+}
+.chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 6px; background: var(--act); }
+.chart-legend i.line { width: 0; border-radius: 0; background: none; margin-inline: 4px 2px; }
+.chart-scroll { grid-row: 3; overflow-y: auto; }
+.chart-scroll .axis { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); }
+.chart-scroll .month { min-height: 34px; margin-bottom: 4px; }
+.chart { position: relative; background: var(--surface); }
+.chart li { border-bottom: 1px solid var(--line); }
+.rule { position: absolute; inset-block: 0; left: calc(var(--at) * var(--month)); width: 0; border-inline-start: 1px solid var(--line); }
+.rule.new-year { border-inline-start: 2px solid var(--accent); margin-inline-start: -1px; }
+.frost { border-inline-start: 2px dotted #6f9db3; }
+.today { border-inline-start: 2px solid var(--danger); }
+.bars { position: relative; display: block; width: 100%; padding: 5px 0 7px; text-align: start; }
+.bars-name {
+  position: sticky; left: 9px; display: inline-block; max-width: calc(100cqi - 18px); padding: 0 5px;
+  background: var(--surface); font-size: .88rem; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom;
+}
+.lanes { display: block; position: relative; height: calc(var(--lanes) * 20px); margin-top: 2px; }
+.work {
+  --w: max(18px, calc(var(--long) * var(--month)));
+  position: absolute; top: calc(var(--lane) * 20px); left: calc(var(--at) * var(--month) - var(--w) / 2);
+  width: var(--w); height: 18px; padding: 2px; border-radius: 6px; background: var(--act);
+}
+/* The icon of a long bar stays in sight. */
+.work .icon { position: sticky; left: 4px; }
+.chart-notes { position: sticky; left: 0; width: 100cqi; }
+.when { background: var(--surface); border-radius: var(--radius); }
+.when li + li { border-top: 1px solid var(--line); }
+.when .row { justify-content: flex-start; }
+
 /* ---- lists ---- */
+.month-title { font-size: 1.05rem; padding: 4px 2px 6px; }
 .list { padding: 4px max(12px, env(safe-area-inset-right)) 24px max(12px, env(safe-area-inset-left)); }
 .activity + .activity { margin-top: 18px; }
 .activity h3 { display: flex; align-items: center; gap: 10px; font-size: 1rem; padding: 6px 2px; }
@@ -305,8 +369,6 @@ details[open] { display: grid; gap: 10px; }
 .toast .icon-button { color: inherit; margin: -8px -10px -8px 0; }
 
 @media (min-width: 560px) {
-  .month-name.wide { display: inline; }
-  .month-name.tight { display: none; }
   .sheet { margin: auto; border-radius: 22px; }
 }
 
@@ -316,13 +378,33 @@ details[open] { display: grid; gap: 10px; }
   .bar, .scope { grid-column: 1 / -1; }
   .stage { display: contents; }
   .pane.map { grid-area: 3 / 1 / 5 / 2; }
-  .pane.scroll { grid-area: 4 / 2; }
+  .pane.scroll, .chart-pane { grid-area: 4 / 2; }
+  .pane-head { display: flex; justify-content: center; padding: 2px 12px 8px; }
   .tabs { grid-area: 3 / 2; border: 0; background: none; padding: 0 12px 6px; gap: 6px; }
   .tabs button { grid-auto-flow: column; justify-content: center; align-items: center; gap: 8px; min-height: 44px; padding: 0; border-radius: 22px; font-size: .95rem; }
   .tabs button[aria-selected='true'] { background: var(--surface); }
   .info { inset: auto auto 16px 16px; width: min(380px, calc(100% - 32px)); }
   .scope { grid-template-columns: fit-content(260px) auto minmax(0, 1fr); gap: 16px; }
-  .month-row { grid-column: auto; }
+  .strip { grid-column: auto; }
+}
+
+/* A phone on its side: every line counts, and the year gets the whole width (`LOW` in PlanScreen.tsx). */
+@media (max-height: 520px) and (max-width: 839px) {
+  .tabs button { grid-auto-flow: column; justify-content: center; align-items: center; gap: 8px; padding: 6px 0; }
+}
+@media (max-height: 520px) and (min-width: 840px) {
+  .with-chart .map, .with-chart .strip { display: none; }
+  .with-chart .scope { grid-column: 1; }
+  .with-chart .tabs { grid-area: 2 / 2; }
+  .with-chart .chart-pane { grid-area: 3 / 1 / 5 / 3; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
+  .with-chart .chart-legend { grid-area: 1 / 1; align-items: center; }
+  .with-chart .chart-scroll { grid-area: 2 / 1 / 3 / 3; }
+}
+
+/* A mouse cannot swipe: it gets the bar to drag. */
+@media (hover: hover) and (pointer: fine) {
+  .time { scrollbar-width: thin; }
+  .time::-webkit-scrollbar { display: block; height: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

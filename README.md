@@ -4,7 +4,8 @@ Kleine Web-App für Handy und Tablet, die Pläne von
 [Open Garden Planner](https://github.com/cofade/open-garden-planner) (`.ogp`) öffnet:
 
 - **Kalender:** was in welchem Monat vorgezogen, gesät, ausgepflanzt und geerntet wird, für den
-  ganzen Garten oder ein Beet.
+  ganzen Garten oder ein Beet. *Monat* ist eine Liste, *Jahr* zeigt eine Zeile je Pflanzenart mit Balken.
+  Die Monate wischt man zur Seite, auch über Neujahr hinaus; *Heute* führt zurück.
 - **Plan:** der Garten in 2D, zum Verschieben und Zoomen. Was im gewählten Monat ansteht, ist farbig.
   Der Schalter *2D | 3D* zeigt ihn als schlichtes Modell: mit einem Finger drehen, mit zwei Fingern
   zoomen und verschieben. Blüte, Früchte und Herbstlaub richten sich nach dem Monat.

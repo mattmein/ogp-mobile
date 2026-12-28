@@ -2,13 +2,33 @@ import { useMemo } from 'preact/hooks';
 import { hasFrostDates, plantsWithoutCalendar, tasksInMonth } from '../core/calendar';
 import { speciesLabel } from '../core/names';
 import type { Lang, PlanModel, Task } from '../core/types';
-import { activityNames, formatRange, monthName, type T } from '../i18n';
+import { activityNames, formatMonth, formatRange, monthName, type T } from '../i18n';
 import { ActivityIcon } from './icons';
 import { calendarSections } from './rows';
 
+/** Which plants have no dates, and why. */
+export function CalendarNotes(props: { plan: PlanModel; bedId: string | null; lang: Lang; t: T }) {
+  const { plan, bedId, lang, t } = props;
+  const undated = useMemo(() => {
+    const frostOf = { last_frost: plan.lastFrost, first_frost: plan.firstFrost };
+    const labels = [
+      ...plantsWithoutCalendar(plan, bedId),
+      // Counted from a frost date the plan does not have.
+      ...plan.plants.filter(
+        (p) => (!bedId || p.bedId === bedId) && p.calendar && !frostOf[p.calendar.anchor],
+      ),
+    ].map((plant) => speciesLabel(plant, lang));
+    return [...new Set(labels)].filter(Boolean).sort((a, b) => a.localeCompare(b, lang));
+  }, [plan, bedId, lang]);
+  if (!hasFrostDates(plan)) return <p class="note">{t('noFrost')}</p>;
+  if (!undated.length) return null;
+  return <p class="note quiet">{t('noCalendar', { names: undated.join(', ') })}</p>;
+}
+
+/** The work of one month as a list. */
 export function CalendarView(props: {
   plan: PlanModel;
-  /** Tasks of the shown year, already narrowed to the bed. */
+  /** Tasks of all years to choose from, already narrowed to the bed. */
   tasks: Task[];
   year: number;
   month: number;
@@ -22,17 +42,6 @@ export function CalendarView(props: {
     () => calendarSections(plan, tasksInMonth(tasks, year, month), lang, bedId),
     [plan, tasks, year, month, bedId, lang],
   );
-  const undated = useMemo(() => {
-    const frostOf = { last_frost: plan.lastFrost, first_frost: plan.firstFrost };
-    const labels = [
-      ...plantsWithoutCalendar(plan, bedId),
-      // Counted from a frost date the plan does not have.
-      ...plan.plants.filter(
-        (p) => (!bedId || p.bedId === bedId) && p.calendar && !frostOf[p.calendar.anchor],
-      ),
-    ].map((plant) => speciesLabel(plant, lang));
-    return [...new Set(labels)].filter(Boolean).sort((a, b) => a.localeCompare(b, lang));
-  }, [plan, bedId, lang]);
   const monthEnd = `${year}-${String(month).padStart(2, '0')}-31`;
   const next = tasks
     .filter((task) => task.start > monthEnd)
@@ -40,7 +49,8 @@ export function CalendarView(props: {
 
   return (
     <div class="list">
-      {!hasFrostDates(plan) && <p class="note">{t('noFrost')}</p>}
+      <h2 class="month-title">{formatMonth(year, month, lang)}</h2>
+      {!hasFrostDates(plan) && <CalendarNotes {...{ plan, bedId, lang, t }} />}
       {sections.map(({ kind, rows }) => (
         <section key={kind} class="activity">
           <h3>
@@ -88,9 +98,7 @@ export function CalendarView(props: {
           )}
         </div>
       )}
-      {undated.length > 0 && hasFrostDates(plan) && (
-        <p class="note quiet">{t('noCalendar', { names: undated.join(', ') })}</p>
-      )}
+      {hasFrostDates(plan) && <CalendarNotes {...{ plan, bedId, lang, t }} />}
     </div>
   );
 }
