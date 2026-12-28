@@ -246,7 +246,8 @@ export class PlanSession {
       written: stored.written.filter((item) => item.id !== undone.item.id),
       ops: again ? [...stored.ops, redo(undone)] : stored.ops,
     }));
-    if (again) void this.sync();
+    // Without the entry its photo need not wait any longer.
+    if (again || this.snapshot.stored.photos?.length) void this.sync();
   }
 
   async acceptReplacedSave(): Promise<void> {
@@ -332,8 +333,12 @@ export class PlanSession {
     const { plan } = this.derive(stored, 'syncing', null);
     const photoOf = (entry: Entry) => ('photo' in entry && entry.photo ? [entry.photo] : []);
     const inPlan = new Set([...allEntries(plan).values()].flatMap(photoOf));
-    // One in conflict is not in the plan yet, but still somebody's.
-    const isNamed = new Set([...inPlan, ...stored.ops.flatMap((op) => (op.type === 'delete' ? [] : photoOf(op.entry)))]);
+    // An entry in conflict is not in the plan yet, one that the desktop has overwritten not any more.
+    const entered = [
+      ...stored.ops.map((op) => (op.type === 'delete' ? null : op.entry)),
+      ...stored.written.map((item) => item.entry),
+    ];
+    const isNamed = new Set([...inPlan, ...entered.flatMap((entry) => (entry ? photoOf(entry) : []))]);
     const forget = (path: string) =>
       db.update(key, (now) => ({ ...now, photos: now.photos?.filter((other) => other !== path) }));
     const waiting: string[] = [];

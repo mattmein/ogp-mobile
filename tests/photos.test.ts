@@ -232,6 +232,29 @@ describe('when something goes wrong', () => {
     expect(logs()[0]).not.toHaveProperty('photo_path');
   });
 
+  it.each([
+    [true, ['g.ogp', 'pest_photos/a.jpg']],
+    [false, ['g.ogp']],
+  ])('keeps the photo of an entry that the desktop has overwritten; repeat it: %s', async (again, files) => {
+    const { session, enter, pick, waiting } = await open();
+    await enter('a');
+    // The computer had the plan open all along.
+    const plan = JSON.parse(text);
+    plan.metadata.modified = '2027-07-10T12:00:00+00:00';
+    drive.write(file.id, JSON.stringify(plan), 'desktop');
+    await session.sync();
+    const [undone] = session.get().undone;
+    expect(undone?.item.id).toBe('a');
+    expect(waiting()).toEqual([path('a')]);
+
+    await session.settle(undone!, again);
+    await session.sync();
+    if (again) await pick(garden);
+    expect(waiting()).toEqual([]);
+    expect(logs()).toHaveLength(again ? 1 : 0);
+    expect(drive.tree('folder')).toEqual(files);
+  });
+
   it('keeps the photo of an entry in conflict', async () => {
     const { session, waiting } = await open();
     drive.write(file.id, applyOps(text, [add('a', null)]).text, 'desktop');
