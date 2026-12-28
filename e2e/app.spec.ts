@@ -88,6 +88,34 @@ test('shows the year as bars, with the exact dates and the way into the plan', a
   await expect(chart).toHaveCount(0);
 });
 
+test('comes back with the views that were chosen last', async ({ page }) => {
+  await openPlan(page);
+  const isOn = (name: string) =>
+    expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await isOn('Plan in 2D');
+  await page.getByRole('button', { name: 'Plan in 3D' }).click();
+  await showTab(page, 'Kalender');
+  await isOn('Monat');
+  await page.getByRole('button', { name: 'Jahr', exact: true }).click();
+  // A month tapped in the chart opens its list, which is no change of the favourite view.
+  await page.locator('.chart-scroll').getByRole('button', { name: 'Mai 2027' }).click();
+  await isOn('Monat');
+
+  await page.reload();
+  await expect(page.getByRole('img', { name: 'Gartenplan in 3D' })).toBeVisible();
+  await showTab(page, 'Kalender');
+  await isOn('Jahr');
+  await expect(page.locator('.chart-scroll .bars').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Monat', exact: true }).click();
+  await showTab(page, 'Plan');
+  await page.getByRole('button', { name: 'Plan in 2D' }).click();
+
+  await page.reload();
+  await isOn('Plan in 2D');
+  await showTab(page, 'Kalender');
+  await isOn('Monat');
+});
+
 test('gives the year the whole width on a phone on its side', async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   await openPlan(page);

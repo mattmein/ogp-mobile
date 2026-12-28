@@ -9,7 +9,7 @@ its finest models are far too heavy for a phone.
 **Decision.** A "2D | 3D" switch in the *Plan* tab. The 3D view takes the same props as the flat one and
 is drawn by three.js, the second runtime dependency next to Preact. It is a separate chunk that is loaded
 when 3D is first chosen (about 170 kB compressed, three.js included); the service worker fetches it ahead,
-so it works without a network.
+so it works without a network. The device remembers the last choice at the switch.
 
 - *What a plant looks like* comes from the desktop: `tools/plant_looks.py` runs the desktop's code and
   writes `src/data/looks.json` (form, crown, colours, seasons, heights). `looks.ts` and `heights.ts` port

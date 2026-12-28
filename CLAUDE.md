@@ -47,7 +47,7 @@ python tools/plant_looks.py <desktop>     # plant table of the 3D view, and its 
 | --- | --- |
 | `src/core/` | plan model, calendar, geometry, harvest, lossless JSON. No UI, no I/O. |
 | `src/cloud/` | Google sign-in, picker, Drive client, sync |
-| `src/store/` | IndexedDB, and `session.ts`: one open plan with its queue; `ledger.ts`: what this device has written |
+| `src/store/` | IndexedDB, and `session.ts`: one open plan with its queue; `ledger.ts`: what this device has written; `settings.ts`: its small choices (language, unit, views) |
 | `src/ui/` | Preact components; `rows.ts` holds what the lists show, `details.ts` what the page of a plant shows, `timeline.ts` the time axis and the bars (ADR-005) |
 | `src/view3d/` | 3D view: `looks`/`heights`/`roofs` (desktop rules), `plants`/`garden` (models), `stage` (three.js) |
 | `src/data/looks.json` | written by `tools/plant_looks.py`; never edit by hand |

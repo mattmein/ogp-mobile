@@ -8,6 +8,7 @@ import { plantPresent } from '../core/plan';
 import type { HarvestEntry, IsoDate, Lang } from '../core/types';
 import { activityNames, formatMonth, type T } from '../i18n';
 import type { PlanSession, Snapshot } from '../store/session';
+import { recall, remember } from '../store/settings';
 import { AttentionSheet } from './AttentionSheet';
 import { BedPicker } from './BedPicker';
 import { CalendarView } from './CalendarView';
@@ -38,15 +39,6 @@ type Open =
       entry: HarvestEntry | null;
       unit: string;
     };
-
-const UNIT_KEY = 'ogp-mobile.unit';
-const lastUnit = () => {
-  try {
-    return localStorage.getItem(UNIT_KEY) ?? 'kg';
-  } catch {
-    return 'kg';
-  }
-};
 
 /** The day changes while the app sleeps in the background. */
 function useToday(): IsoDate {
@@ -110,7 +102,8 @@ export function PlanScreen(props: {
   const tab = wide && chosenTab === 'plan' ? 'calendar' : chosenTab;
   const [shown, setShown] = useState<Month>(thisMonth);
   const { year, month } = shown;
-  const [span, setSpan] = useState<Span>('month');
+  // Only the choice at a switch is kept for the next start, not where a tap in the chart leads.
+  const [span, setSpan] = useState<Span>(() => (recall('calendar') === 'year' ? 'year' : 'month'));
   const showsChart = tab === 'calendar' && span === 'year';
   /** Where the months stand, for the strip and the chart: changing between them moves nothing. */
   const place = useRef<number | null>(null);
@@ -121,7 +114,7 @@ export function PlanScreen(props: {
     select(id);
     setDetailed(false);
   };
-  const [dimension, setDimension] = useState<Dimension>('2d');
+  const [dimension, setDimension] = useState<Dimension>(() => (recall('plan') === '3d' ? '3d' : '2d'));
   const PlanView3D = useView3D(dimension === '3d', (error) => {
     setDimension('2d');
     onError(error);
@@ -193,7 +186,7 @@ export function PlanScreen(props: {
       place,
       targetId,
       entry: null,
-      unit: last?.entry.unit ?? lastUnit(),
+      unit: last?.entry.unit ?? recall('unit') ?? 'kg',
     });
   };
 
@@ -222,11 +215,7 @@ export function PlanScreen(props: {
       journalNoteId: base ? base.journalNoteId : crypto.randomUUID(),
       ...draft,
     };
-    try {
-      localStorage.setItem(UNIT_KEY, draft.unit);
-    } catch {
-      // The next entry then starts with kilograms.
-    }
+    remember('unit', draft.unit);
     await session.record(
       base
         ? { type: 'edit', opId, targetId, entry, noteText, base }
@@ -266,7 +255,10 @@ export function PlanScreen(props: {
     <Switch
       label={t('calendarView')}
       value={span}
-      onChange={setSpan}
+      onChange={(next) => {
+        setSpan(next);
+        remember('calendar', next);
+      }}
       options={[
         { key: 'month', text: t('byMonth') },
         { key: 'year', text: t('byYear') },
@@ -360,7 +352,10 @@ export function PlanScreen(props: {
             class="dimension"
             label={t('view')}
             value={dimension}
-            onChange={setDimension}
+            onChange={(next) => {
+              setDimension(next);
+              remember('plan', next);
+            }}
             options={[
               { key: '2d', text: '2D', label: t('view2d') },
               { key: '3d', text: '3D', label: t('view3d') },

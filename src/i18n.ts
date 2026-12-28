@@ -1,5 +1,6 @@
 /** Every text of the app. A key missing in one language is a compile error. */
 import type { ActivityKind, IsoDate, Lang } from './core/types';
+import { recall } from './store/settings';
 
 const de = {
   appName: 'Gartenplan',
@@ -426,25 +427,10 @@ const words: Record<string, readonly [de: string, en: string]> = {
 export const wordFor = (kind: string, token: string, lang: Lang): string =>
   words[`${kind}.${token}`]?.[lang === 'de' ? 0 : 1] ?? token.replaceAll('_', ' ');
 
-const LANG_KEY = 'ogp-mobile.lang';
-
 export function initialLang(): Lang {
-  let stored: string | null = null;
-  try {
-    stored = localStorage.getItem(LANG_KEY);
-  } catch {
-    // Storage may be blocked; the browser language decides then.
-  }
+  const stored = recall('lang');
   if (stored === 'de' || stored === 'en') return stored;
   return navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en';
-}
-
-export function rememberLang(lang: Lang): void {
-  try {
-    localStorage.setItem(LANG_KEY, lang);
-  } catch {
-    // Not worth a message: the choice then lasts for this visit.
-  }
 }
 
 export type TextKey = keyof typeof de;

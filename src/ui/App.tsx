@@ -9,37 +9,21 @@ import {
 import { DriveClient, DriveError } from '../cloud/drive';
 import { pickPlan } from '../cloud/picker';
 import { parsePlan } from '../core/plan';
-import { initialLang, rememberLang, translator } from '../i18n';
+import { initialLang, translator } from '../i18n';
 import { PlanDb, type StoredPlan } from '../store/db';
 import { PlanSession } from '../store/session';
+import { recall, remember } from '../store/settings';
 import { errorKey } from './errors';
 import { DrivePicker, type DriveChoice } from './DrivePicker';
 import { UiIcon } from './icons';
 import { PlanScreen } from './PlanScreen';
 import { StartScreen } from './StartScreen';
 
-const LAST_KEY = 'ogp-mobile.last';
 /** What to go on with after the way over Google's sign-in page. */
 const OPEN_DRIVE = 'open-drive';
 
 const db = new PlanDb();
 const drive = new DriveClient(currentToken);
-
-function rememberPlan(key: string | null) {
-  try {
-    if (key) localStorage.setItem(LAST_KEY, key);
-    else localStorage.removeItem(LAST_KEY);
-  } catch {
-    // Then the app starts on its first page.
-  }
-}
-function rememberedPlan(): string | null {
-  try {
-    return localStorage.getItem(LAST_KEY);
-  } catch {
-    return null;
-  }
-}
 
 /** Without a network the way to Google would end on the browser's error page. */
 function signIn(returnTo: string): void {
@@ -102,14 +86,14 @@ export function App() {
   };
 
   const showStart = async () => {
-    rememberPlan(null);
+    remember('last', null);
     setSession(null);
     setPlans(await db.list());
   };
   const openPlan = async (key: string) => {
     const opened = await PlanSession.open(key, { db, drive });
     if (!opened) return showStart();
-    rememberPlan(key);
+    remember('last', key);
     // The back gesture leads to the list of plans, not out of the app.
     if (history.state?.plan !== key) history.pushState({ plan: key }, '');
     setSession(opened);
@@ -164,7 +148,7 @@ export function App() {
       const answer = finishSignIn(location, history);
       if (answer.status === 'error') setMessage(t(errorKey(answer.error)));
       const returnTo = answer.status === 'none' ? null : answer.returnTo;
-      const key = returnTo && returnTo !== OPEN_DRIVE ? returnTo : rememberedPlan();
+      const key = returnTo && returnTo !== OPEN_DRIVE ? returnTo : recall('last');
       if (key && returnTo !== OPEN_DRIVE) {
         // A plan that does not open must not stand in the way of the others.
         await openPlan(key).catch((error) => {
@@ -260,7 +244,7 @@ export function App() {
             }
             onLang={() => {
               const next = lang === 'de' ? 'en' : 'de';
-              rememberLang(next);
+              remember('lang', next);
               setLang(next);
             }}
             onSignOut={() =>
