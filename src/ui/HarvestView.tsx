@@ -11,6 +11,38 @@ export function totalsText(row: Pick<HarvestRow, 'entries'>, year: number, lang:
     .join(', ');
 }
 
+/** The single harvests; a tap changes one. */
+export function Entries(props: {
+  row: Pick<HarvestRow, 'entries'>;
+  canEnter: boolean;
+  lang: Lang;
+  onEdit: (targetId: string, entry: HarvestEntry) => void;
+}) {
+  const { row, lang } = props;
+  return (
+    <ul class="entries">
+      {row.entries.map(({ targetId, entry }) => (
+        <li key={entry.id}>
+          <button
+            type="button"
+            class="entry"
+            disabled={!props.canEnter || !entry.id}
+            onClick={() => props.onEdit(targetId, entry)}
+          >
+            <span>{entry.date ? formatDate(entry.date, lang, true) : '?'}</span>
+            <strong>
+              {formatQuantity(entry.quantity, lang)} {unitLabel(entry.unit, lang)}
+            </strong>
+            {(entry.quality || entry.notes) && (
+              <span class="row-sub">{[entry.quality, entry.notes].filter(Boolean).join(' · ')}</span>
+            )}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function HarvestView(props: {
   plan: PlanModel;
   bedId: string | null;
@@ -35,6 +67,7 @@ export function HarvestView(props: {
       {groups.map((group) => {
         const rows = group.rows.filter((row) => all || row.edible || row.entries.length);
         const title = group.gone ? t('removedPlant') : (group.title ?? t('noBed'));
+        const place = group.gone ? title : (group.title ?? '');
         if (!rows.length) return null;
         return (
           <section key={group.gone ? 'gone' : (group.bedId ?? 'loose')} class="activity">
@@ -80,35 +113,19 @@ export function HarvestView(props: {
                           type="button"
                           class="add"
                           aria-label={`${t('addHarvest')}: ${label}`}
-                          onClick={() => onAdd(row, title)}
+                          onClick={() => onAdd(row, place)}
                         >
                           <UiIcon name="plus" />
                         </button>
                       )}
                     </div>
                     {isOpen && (
-                      <ul class="entries">
-                        {row.entries.map(({ targetId, entry }) => (
-                          <li key={entry.id}>
-                            <button
-                              type="button"
-                              class="entry"
-                              disabled={!props.canEnter || !entry.id}
-                              onClick={() => onEdit(row, title, targetId, entry)}
-                            >
-                              <span>{entry.date ? formatDate(entry.date, lang, true) : '?'}</span>
-                              <strong>
-                                {formatQuantity(entry.quantity, lang)} {unitLabel(entry.unit, lang)}
-                              </strong>
-                              {(entry.quality || entry.notes) && (
-                                <span class="row-sub">
-                                  {[entry.quality, entry.notes].filter(Boolean).join(' · ')}
-                                </span>
-                              )}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
+                      <Entries
+                        row={row}
+                        canEnter={props.canEnter}
+                        lang={lang}
+                        onEdit={(targetId, entry) => onEdit(row, place, targetId, entry)}
+                      />
                     )}
                   </li>
                 );

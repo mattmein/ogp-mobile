@@ -113,6 +113,34 @@ test('taps a plant in the plan and harvests it', async ({ page }) => {
   await expect(page.locator('.info')).toContainText('2027: 12 kg');
 });
 
+test('opens the page of a plant, harvests there and goes back to the plan', async ({ page }) => {
+  await openPlan(page, 'tests/fixtures/plans/family-garden.de.ogp');
+  const plan = JSON.parse(readFileSync('tests/fixtures/plans/family-garden.de.ogp', 'utf8'));
+  const tree = plan.objects.find((o: { object_type: string }) => o.object_type === 'TREE');
+  await page.locator(`[data-id="${tree.item_id}"]`).first().click();
+  // A tree in the lawn needs no word about beds.
+  await expect(page.locator('.info')).toContainText(tree.metadata.plant_species.scientific_name);
+  await expect(page.locator('.info')).not.toContainText('Beet');
+  await page.locator('.info').getByRole('button', { name: 'Details' }).click();
+
+  const details = page.locator('dialog.page');
+  await expect(details).toBeVisible(); // its text is there a moment before it opens
+  await expect(details).toContainText('Standort und Pflege');
+  const screen = page.viewportSize();
+  expect(await details.boundingBox()).toEqual({ x: 0, y: 0, width: screen?.width, height: screen?.height });
+  await details.getByRole('button', { name: 'Ernte eintragen' }).click();
+  await page.getByLabel('Menge').fill('12');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(details).toContainText('2027: 12 kg');
+  await details.locator('.entry').first().click();
+  await page.getByLabel('Menge').fill('13');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(details).toContainText('2027: 13 kg');
+  await page.getByRole('button', { name: 'Zurück zum Plan' }).click();
+  await expect(details).toHaveCount(0);
+  await expect(page.locator('.info')).toContainText('2027: 13 kg');
+});
+
 test('keeps entries over a restart and comes back to the plan', async ({ page }) => {
   await openPlan(page);
   await showTab(page, 'Ernte');

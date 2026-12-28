@@ -2,10 +2,11 @@
 import { Color } from 'three';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { boundsOf, boundsOfBed, drawables } from '../core/geometry';
+import { rawsOf } from '../core/plan';
 import type { ActivityKind, IsoDate } from '../core/types';
 import { translator } from '../i18n';
 import { type PlanViewProps, RoundButton } from '../ui/PlanView';
-import { buildGround, buildPlants, rawsOf, ringOf, spotsOf } from './garden';
+import { buildGround, buildPlants, ringOf, spotsOf } from './garden';
 import { heightOf } from './heights';
 import { type Hit, Stage } from './stage';
 

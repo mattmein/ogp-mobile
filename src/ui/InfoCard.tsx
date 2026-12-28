@@ -1,8 +1,35 @@
 import { ACTIVITY_KINDS } from '../core/calendar';
 import { bedLabel, plantLabel, speciesLabel, typeLabel } from '../core/names';
-import type { Lang, PlanModel, Task } from '../core/types';
+import type { Lang, Plant, PlanModel, Task } from '../core/types';
 import { activityNames, formatRange, type T } from '../i18n';
 import { UiIcon } from './icons';
+
+/** When something has to be done for a plant in the year of these tasks. */
+export function PlantDates({ plant, tasks, lang }: { plant: Plant; tasks: Task[]; lang: Lang }) {
+  const own = tasks.filter((task) => !task.bedId && task.speciesKey === plant.speciesKey);
+  if (!own.length) return null;
+  return (
+    <dl class="dates">
+      {ACTIVITY_KINDS.flatMap((kind) => own.filter((task) => task.kind === kind)).map((task) => (
+        <div key={task.id}>
+          <dt>
+            <i class={`act-${task.kind}`} />
+            {activityNames[lang][task.kind]}
+          </dt>
+          <dd>{formatRange(task.start, task.end, lang)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** "Tomate · Hochbeet 1": what the name does not say yet; else at least the botanical name. */
+export function plantSubtitle(plan: PlanModel, plant: Plant, lang: Lang): string {
+  const species = speciesLabel(plant, lang);
+  const bed = plan.bedById.get(plant.bedId ?? '');
+  const parts = [plantLabel(plant, lang).startsWith(species) ? '' : species, bed ? bedLabel(bed, lang) : ''];
+  return parts.filter(Boolean).join(' · ') || plant.scientificName;
+}
 
 /** What was tapped in the plan: a plant with its dates, or a bed with its plants. */
 export function InfoCard(props: {
@@ -19,6 +46,7 @@ export function InfoCard(props: {
   t: T;
   onHarvest: () => void;
   onOpenBed: (bedId: string) => void;
+  onDetails: () => void;
   onClose: () => void;
 }) {
   const { plan, selectedId, tasks, year, harvested, bedIsOpen, lang, t } = props;
@@ -28,11 +56,8 @@ export function InfoCard(props: {
 
   const title = plant ? plantLabel(plant, lang) : bed ? bedLabel(bed, lang) : '';
   const parent = plant?.bedId ? plan.bedById.get(plant.bedId) : undefined;
-  const species = plant ? speciesLabel(plant, lang) : '';
   const subtitle = plant
-    ? [title.startsWith(species) ? '' : species, parent ? bedLabel(parent, lang) : t('noBed')]
-        .filter(Boolean)
-        .join(' · ')
+    ? plantSubtitle(plan, plant, lang)
     : bed
       ? [
           typeLabel(bed.objectType, lang) !== title ? typeLabel(bed.objectType, lang) : '',
@@ -41,13 +66,6 @@ export function InfoCard(props: {
           .filter(Boolean)
           .join(' · ')
       : '';
-  const dates = plant
-    ? ACTIVITY_KINDS.flatMap((kind) =>
-        tasks
-          .filter((task) => !task.bedId && task.kind === kind && task.speciesKey === plant.speciesKey)
-          .map((task) => ({ kind, text: formatRange(task.start, task.end, lang), id: task.id })),
-      )
-    : [];
   const contents = bed
     ? [
         ...new Set(
@@ -65,25 +83,19 @@ export function InfoCard(props: {
       <header>
         <div>
           <h3>{title}</h3>
-          <p class="muted">{subtitle}</p>
+          {subtitle && <p class="muted">{subtitle}</p>}
         </div>
+        {plant && (
+          <button type="button" class="more" onClick={props.onDetails}>
+            {t('details')}
+            <UiIcon name="next" size={16} />
+          </button>
+        )}
         <button type="button" class="icon-button" aria-label={t('close')} onClick={props.onClose}>
           <UiIcon name="close" size={20} />
         </button>
       </header>
-      {dates.length > 0 && (
-        <dl class="dates">
-          {dates.map((date) => (
-            <div key={date.id}>
-              <dt>
-                <i class={`act-${date.kind}`} />
-                {activityNames[lang][date.kind]}
-              </dt>
-              <dd>{date.text}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      {plant && <PlantDates plant={plant} tasks={tasks} lang={lang} />}
       {contents.length > 0 && <p>{contents.join(', ')}</p>}
       {harvested && <p>{t('harvest')} {t('yearTotal', { year, total: harvested })}</p>}
       <div class="actions">

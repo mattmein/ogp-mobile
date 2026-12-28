@@ -35,6 +35,12 @@ python tools/plant_looks.py <desktop>     # plant table of the 3D view, and its 
    Never import `src/view3d/` or `three` statically from elsewhere. A new one needs an ADR in `docs/adr/`.
 8. Work on a feature branch, end with a draft PR; never commit to `main`.
 
+## Not wanted
+
+- No good or bad neighbours (companion planting) and no crop rotation: no hints, no warnings, no data for
+  them, and do not suggest them again. The owner's decision (December 2026): the app is for small mixed
+  beds that get compost and mulch every year.
+
 ## Layout
 
 | Path | What |
@@ -42,7 +48,7 @@ python tools/plant_looks.py <desktop>     # plant table of the 3D view, and its 
 | `src/core/` | plan model, calendar, geometry, harvest, lossless JSON. No UI, no I/O. |
 | `src/cloud/` | Google sign-in, picker, Drive client, sync |
 | `src/store/` | IndexedDB, and `session.ts`: one open plan with its queue; `ledger.ts`: what this device has written |
-| `src/ui/` | Preact components; `rows.ts` holds what the lists show |
+| `src/ui/` | Preact components; `rows.ts` holds what the lists show, `details.ts` what the page of a plant shows |
 | `src/view3d/` | 3D view: `looks`/`heights`/`roofs` (desktop rules), `plants`/`garden` (models), `stage` (three.js) |
 | `src/data/looks.json` | written by `tools/plant_looks.py`; never edit by hand |
 | `src/data/colors.json`, `names.json` | written by `tools/desktop_golden.py`; never edit by hand |

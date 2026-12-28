@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { drawables } from '../src/core/geometry';
-import { parsePlan } from '../src/core/plan';
-import { rawsOf, ringOf } from '../src/view3d/garden';
+import { parsePlan, rawsOf } from '../src/core/plan';
+import { ringOf } from '../src/view3d/garden';
 import { heightOf } from '../src/view3d/heights';
 import { roofOf } from '../src/view3d/roofs';
 
