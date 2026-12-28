@@ -43,7 +43,8 @@ python tools/plant_looks.py <desktop>     # plant table of the 3D view, and its 
 | `src/cloud/` | Google sign-in, picker, Drive client, sync |
 | `src/store/` | IndexedDB, and `session.ts`: one open plan with its queue; `ledger.ts`: what this device has written |
 | `src/ui/` | Preact components; `rows.ts` holds what the lists show |
-| `src/view3d/` | 3D view: `looks`/`heights` (desktop rules), `plants`/`garden` (models), `stage` (three.js) |
+| `src/view3d/` | 3D view: `looks`/`heights`/`roofs` (desktop rules), `plants`/`garden` (models), `stage` (three.js) |
 | `src/data/looks.json` | written by `tools/plant_looks.py`; never edit by hand |
+| `src/data/colors.json`, `names.json` | written by `tools/desktop_golden.py`; never edit by hand |
 | `src/sw.js` | service worker, completed by `vite.config.ts` |
 | `tests/`, `e2e/` | unit tests with desktop fixtures; browser tests |

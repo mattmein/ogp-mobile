@@ -84,7 +84,8 @@ canvas.pv-canvas:focus-visible {
 }
 .pv-glass {
   fill: var(--plan-water);
-  fill-opacity: 0.45;
+  /* It lies over the beds inside, whose colours say what is due. */
+  fill-opacity: 0.22;
   stroke: var(--plan-line);
 }
 .pv-bed {

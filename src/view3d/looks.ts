@@ -23,6 +23,8 @@ export interface Look {
   shape: string;
   trunk?: number;
   leaf: string;
+  /** Not from the table: the colour somebody has given this plant's leaves. */
+  tint?: string;
   bark: string;
   narrow?: boolean;
   frilly?: boolean;

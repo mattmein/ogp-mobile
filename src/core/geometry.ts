@@ -2,6 +2,7 @@
  * What the plan view draws, in scene centimetres with Y pointing UP, already turned and
  * moved the way Qt does it on the desktop. Pure: no DOM, no screen pixels.
  */
+import { ownFill, ownLine, type Paint } from './colors';
 import { isDict } from './plan';
 import type { PlanModel, RawObject } from './types';
 
@@ -50,6 +51,11 @@ export type Drawable = Shape & {
   role: 'plant' | 'bed' | null;
   /** The object's own name as stored in the file. */
   label: string;
+  /** How far it is turned on the plan, in degrees, its groups included. */
+  turn: number;
+  /** Colours somebody has given it; null: the desktop's default, so the app's own palette. */
+  fill: Paint | null;
+  line: Paint | null;
 };
 
 const CATEGORY_TYPES: [Category, string][] = [
@@ -301,6 +307,7 @@ interface Placed {
   /** A group is the layered unit: the outermost group with a layer decides. */
   layer: string;
   shape: Shape;
+  turn: number;
 }
 
 /** An object's visible parts and its box, both in the frame it lies in. */
@@ -328,6 +335,7 @@ function placeGroup(raw: RawObject): Placement {
       raw: part.raw,
       layer: str(raw.layer_id) || part.layer,
       shape: moved(part.shape, pivot, angle, dx, dy),
+      turn: part.turn + angle,
     }))
     .filter((part) => isSound(part.shape));
   const corners = cornersOf(box).map((p) => turned(p, pivot, angle));
@@ -345,7 +353,7 @@ function place(raw: RawObject): Placement {
   const shape = leaf.angle ? moved(leaf.shape, pivot, leaf.angle, 0, 0) : leaf.shape;
   if (!isSound(shape)) return { parts: [], frame: null };
   return {
-    parts: [{ raw, layer: str(raw.layer_id), shape }],
+    parts: [{ raw, layer: str(raw.layer_id), shape, turn: leaf.angle }],
     frame: boxAround(cornersOf(leaf.box).map((p) => turned(p, pivot, leaf.angle))),
   };
 }
@@ -355,7 +363,7 @@ export function drawables(plan: PlanModel): Drawable[] {
   return plan.objects
     .flatMap((raw) => place(raw).parts)
     .filter(({ layer }) => !plan.hiddenLayers.has(layer))
-    .map(({ raw, shape }) => {
+    .map(({ raw, shape, turn }) => {
       const id = str(raw.item_id);
       const isPlant = plan.plantById.has(id);
       return {
@@ -365,6 +373,9 @@ export function drawables(plan: PlanModel): Drawable[] {
         category: categoryOf(raw, shape, isPlant),
         role: isPlant ? 'plant' : plan.bedById.has(id) ? 'bed' : null,
         label: str(raw.name),
+        turn,
+        fill: ownFill(raw),
+        line: ownLine(raw),
       };
     });
 }

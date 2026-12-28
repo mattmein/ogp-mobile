@@ -8,6 +8,7 @@ Kleine Web-App für Handy und Tablet, die Pläne von
 - **Plan:** der Garten in 2D, zum Verschieben und Zoomen. Was im gewählten Monat ansteht, ist farbig.
   Der Schalter *2D | 3D* zeigt ihn als schlichtes Modell: mit einem Finger drehen, mit zwei Fingern
   zoomen und verschieben. Blüte, Früchte und Herbstlaub richten sich nach dem Monat.
+  In ein Gewächshaus sieht und tippt man hinein. Farben, die du am Computer vergibst, gelten auch hier.
 - **Ernte:** Erträge für Pflanzen, Bäume und Beete eintragen. Sie stehen danach im Plan und
   erscheinen auch am Computer im Erntebericht. Gleiche Bäume sind von links nach rechts nummeriert.
 - **Gemeinsam:** mehrere Personen arbeiten auf derselben Datei in Google Drive.

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
@@ -77,6 +78,28 @@ test('shows one bed and tells what stands in it', async ({ page }) => {
   await expect(page.locator('.info')).toContainText('2027: 2 kg');
 });
 
+test('looks and taps through the glass of a greenhouse', async ({ page }) => {
+  const plan = JSON.parse(readFileSync('tests/fixtures/plans/family-garden.de.ogp', 'utf8'));
+  const named = (name: string) => plan.objects.find((o: { name?: string }) => o.name === name);
+  const [house, bed] = [plan.objects.find((o: { object_type: string }) => o.object_type === 'GREENHOUSE'), named('Hochbeet 1')];
+  const xs = (bed.points ?? [{ x: bed.x }, { x: bed.x + bed.width }]).map((p: { x: number }) => p.x);
+  const ys = (bed.points ?? [{ y: bed.y }, { y: bed.y + bed.height }]).map((p: { y: number }) => p.y);
+  house.x = Math.min(...xs) - 40;
+  house.y = Math.min(...ys) - 40;
+  house.width = Math.max(...xs) - Math.min(...xs) + 80;
+  house.height = Math.max(...ys) - Math.min(...ys) + 80;
+  await page.getByRole('button', { name: 'Zu deinen Plänen' }).click();
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'glas.ogp', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(plan)),
+  });
+  await to3D(page);
+  await page.getByRole('button', { name: 'Ganzer Garten' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Hochbeet 1/ }).click();
+  await page.waitForTimeout(700);
+  await tapMiddle(page);
+  await expect(page.locator('.info')).toContainText('Hochbeet 1');
+});
+
 test('stands still when nobody touches it', async ({ page }) => {
   await to3D(page);
   await page.waitForTimeout(1500);
@@ -112,4 +135,12 @@ test('says so when the device has no 3D', async ({ page }) => {
   await expect(page.getByText('Dieses Gerät kann die 3D-Ansicht nicht darstellen.')).toBeVisible();
   await page.getByRole('button', { name: 'Plan in 2D' }).click();
   await expect(page.locator('.map svg.pv-canvas')).toBeVisible();
+});
+
+test('takes over colours given on the desktop, also in 2D', async ({ page }) => {
+  await page.getByRole('button', { name: 'Zu deinen Plänen' }).click();
+  await page.locator('input[type=file]').setInputFiles('tests/fixtures/plans/roofs.ogp');
+  const fills = () => page.locator('.map .pv-house').evaluateAll((all) => [...new Set(all.map((el) => getComputedStyle(el).fill))]);
+  await expect.poll(fills).toEqual(expect.arrayContaining(['rgb(61, 107, 140)', 'rgb(68, 84, 106)']));
+  expect(await fills()).toHaveLength(3); // and the app's own for all the others
 });

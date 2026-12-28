@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { type BufferGeometry, Color, InstancedMesh, Matrix4, type Mesh, Vector3 } from 'three';
+import { type BufferGeometry, Color, InstancedMesh, Matrix4, type Mesh, type MeshLambertMaterial, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { drawables } from '../src/core/geometry';
 import { parsePlan } from '../src/core/plan';
@@ -120,6 +120,38 @@ describe('the garden', () => {
     expect(ids.filter((id) => id !== null).sort()).toEqual(bed.plantIds.filter((id) => id !== gone).sort());
     expect([...layer.shown].sort()).toEqual(bed.plantIds.filter((id) => id !== gone).sort());
     expect(ids.filter((id) => id === null)).toHaveLength(1); // the plate under the one that is due
+  });
+});
+
+describe('a glasshouse', () => {
+  const { plan, shapes } = open('family-garden.ogp');
+  const house = shapes.find((d) => d.objectType === 'GREENHOUSE');
+  const bed = shapes.find((d) => d.role === 'bed' && d.kind === 'polygon');
+  if (house?.kind !== 'polygon' || bed?.kind !== 'polygon') throw new Error('nothing to look into');
+  const middleOf = (points: { x: number; y: number }[]) => ({
+    x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+    y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+  });
+  const [from, to] = [middleOf(bed.points), middleOf(house.points)];
+  // The bed, moved to where the glasshouse stands.
+  const inside = { ...bed, points: bed.points.map((p) => ({ x: p.x + to.x - from.x, y: p.y + to.y - from.y })) };
+  const ground = buildGround(plan, shapes.map((d) => (d === bed ? inside : d)), '2027-07-15');
+  ground.group.updateMatrixWorld(true);
+
+  it('lets a finger through to the bed in it', () => {
+    for (const lean of [0, -0.4, 0.4]) {
+      const ray = new Raycaster(new Vector3(to.x - lean * 1000, to.y, 1000), new Vector3(lean, 0, -1).normalize());
+      const [first] = ray.intersectObject(ground.group, true);
+      expect(first && ground.idAt(first.object, undefined)).toBe(bed.id);
+    }
+  });
+
+  it('is clear, and only its bars throw a shadow', () => {
+    const clear = ground.group.children.filter((child) => ((child as Mesh).material as MeshLambertMaterial).transparent) as Mesh[];
+    expect(clear).toHaveLength(1);
+    expect(clear[0]?.castShadow).toBe(false);
+    const top = Math.max(...pointsOf((clear[0] as Mesh).geometry).map((p) => p.z));
+    expect(top).toBeCloseTo(220, 0);
   });
 });
 
