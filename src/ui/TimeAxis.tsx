@@ -1,6 +1,6 @@
 import type { ComponentChildren, CSSProperties, RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
-import type { ActivityKind, Lang, Task } from '../core/types';
+import type { IsoDate, Lang, Task, WorkKind } from '../core/types';
 import { activityNames, formatMonth, monthName } from '../i18n';
 import { isInView, kindsByMonth, type Month, monthIndex, MONTHS_IN_VIEW } from './timeline';
 
@@ -60,7 +60,7 @@ export function TimeAxis(props: {
   years: number[];
   shown: Month;
   thisMonth: Month;
-  kinds?: Map<number, ActivityKind[]>;
+  kinds?: Map<number, WorkKind[]>;
   lang: Lang;
   onPick: (month: Month) => void;
 }) {
@@ -127,12 +127,14 @@ export function MonthStrip(props: {
   thisMonth: Month;
   place: Place;
   tasks: Task[];
+  /** Days of the gardener's own tasks. */
+  ownDays: IsoDate[];
   lang: Lang;
   onPick: (month: Month) => void;
 }) {
-  const { years, shown, tasks } = props;
+  const { years, shown, tasks, ownDays } = props;
   const { ref, onScroll } = useTimeScroll(years, shown, props.place);
-  const kinds = useMemo(() => kindsByMonth(tasks), [tasks]);
+  const kinds = useMemo(() => kindsByMonth(tasks, ownDays), [tasks, ownDays]);
   return (
     <TimeScroller class="strip" scroller={ref} years={years} onScroll={onScroll}>
       <TimeAxis

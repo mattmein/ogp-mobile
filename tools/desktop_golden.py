@@ -1,9 +1,9 @@
 """Write the test references from the REAL desktop code.
 
 The mobile app re-implements pieces of Open Garden Planner in TypeScript: the calendar
-windows, the object geometry, the roofs and the entries. This script runs the
-desktop's own Python for the same plans and stores what it produces, so the tests
-compare against the original and not against a second opinion.
+windows, the object geometry, the roofs, the entries, and what is done or overdue. This
+script runs the desktop's own Python for the same plans and stores what it produces, so
+the tests compare against the original and not against a second opinion.
 
     QT_QPA_PLATFORM=offscreen PYTHONPATH=<desktop>/src \
         python tools/desktop_golden.py <desktop checkout>
@@ -49,13 +49,17 @@ APP = QApplication([])
 from open_garden_planner.core.commands import (  # noqa: E402
     AddHarvestRecordCommand,
     AddJournalNoteCommand,
+    AddManualTaskCommand,
     AddPestLogCommand,
     DeleteHarvestRecordCommand,
     DeleteJournalNoteCommand,
+    DeleteManualTaskCommand,
     DeletePestLogCommand,
     EditHarvestRecordCommand,
     EditJournalNoteCommand,
+    EditManualTaskCommand,
     EditPestLogCommand,
+    SetTaskStatusCommand,
 )
 from open_garden_planner.core.i18n import set_current_language  # noqa: E402
 from open_garden_planner.core.object_types import OBJECT_STYLES, ObjectType  # noqa: E402
@@ -65,12 +69,16 @@ from open_garden_planner.models.harvest_log import HarvestRecord  # noqa: E402
 from open_garden_planner.models.journal_note import JournalNote  # noqa: E402
 from open_garden_planner.models.pest_log import PestLogRecord  # noqa: E402
 from open_garden_planner.models.plant_data import species_key  # noqa: E402
+from open_garden_planner.models.task import ManualTask  # noqa: E402
 from open_garden_planner.services.task_generator import (  # noqa: E402
     build_plan_state,
+    generate_actionable_for_surface,
     generate_for_date_window,
 )
+from open_garden_planner.services.task_status import effective_status  # noqa: E402
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene  # noqa: E402
 from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem  # noqa: E402
+from open_garden_planner.ui.views.tasks_view import TasksView  # noqa: E402
 
 YEARS = (2026, 2027, 2028)
 SOURCES = ("calendar", "propagation", "succession")
@@ -478,6 +486,74 @@ def field_golden(path: Path, target_id: str) -> dict:
     return out
 
 
+def task_golden(path: Path, bed_id: str | None) -> dict:
+    """The gardener's own tasks and what is done, written with the desktop's commands."""
+    scene, manager = load(path)
+    out: dict = {"bed": bed_id}
+
+    def step(name: str, command: object) -> None:
+        command.execute()
+        data = manager._build_project_data(scene).to_dict()
+        out[name] = copy.deepcopy(
+            {key: data.get(key) for key in ("manual_tasks", "task_states", "task_completions")})
+
+    own, sow = uid(740), "daucus carota:direct_sow:2027"
+    step("add", AddManualTaskCommand(manager, ManualTask(
+        id=own, date="2027-07-12", title="Netz über die Möhren", notes="Zeile 1\nZeile 2",
+        bed_id=bed_id)))
+    step("edit", EditManualTaskCommand(manager, ManualTask(id=own, title="Netz")))
+    step("done", SetTaskStatusCommand(manager, own, "done", done_date="2027-07-13"))
+    step("done_too", SetTaskStatusCommand(manager, sow, "done", done_date="2027-07-14"))
+    step("reopen", SetTaskStatusCommand(manager, own, "open"))
+    step("snooze", SetTaskStatusCommand(manager, sow, "open", snooze_until="2027-08-01"))
+    step("done_again", SetTaskStatusCommand(manager, sow, "done", done_date="2027-07-15"))
+    step("reopen_too", SetTaskStatusCommand(manager, sow, "open"))
+    step("delete", DeleteManualTaskCommand(manager, own))
+    return out
+
+
+def old_ticks_golden(path: Path) -> dict:
+    """An old plan knows only a list of what is done; the desktop reads it as states."""
+    plan = json.loads(path.read_text(encoding="utf-8"))
+    plan["task_completions"] = ["a:harvest:2025", "b:harvest:2026"]
+    plan["task_states"] = {"b:harvest:2026": {"status": "open", "snooze_until": "2026-09-01"}}
+    copied = Path(os.environ.get("TMPDIR", "/tmp")) / f"{uuid.uuid4()}.ogp"
+    copied.write_text(json.dumps(plan), encoding="utf-8")
+    try:
+        _, manager = load(copied)
+    finally:
+        copied.unlink()
+    return {key: plan[key] for key in ("task_completions", "task_states")} | {
+        "read": manager.task_states}
+
+
+def status_golden() -> list:
+    today = datetime.date(2027, 7, 10)
+    states = [
+        None, {}, {"status": "open"}, {"status": "done"}, {"status": "dismissed"},
+        {"status": "done", "done_date": "2027-07-03"}, {"status": "done", "done_date": "2027-07-02"},
+        {"status": "done", "done_date": "bald"},
+        {"status": "open", "snooze_until": "2027-07-10"},
+        {"status": "open", "snooze_until": "2027-07-11"},
+        {"status": "done", "done_date": "2027-07-10", "snooze_until": "2027-07-11"},
+    ]
+    return [[state, today.isoformat(), effective_status(state, today)] for state in states]
+
+
+def overdue_golden(scene: CanvasScene, manager: ProjectManager) -> dict:
+    """What the Tasks tab calls overdue, on every ninth day of a year."""
+    out = {}
+    for n in range(0, 365, 9):
+        day = datetime.date(2027, 1, 1) + datetime.timedelta(days=n)
+        tasks = generate_actionable_for_surface(
+            build_plan_state(scene, manager, today=day, include_propagation=True))
+        ids = [t.task_id for t in tasks
+               if t.source in SOURCES and TasksView._bucket(t, day) == "overdue"]
+        if ids:
+            out[day.isoformat()] = sorted(ids)
+    return out
+
+
 def names() -> dict:
     """German plant and object-type names, taken from the desktop's own catalogue."""
     german: dict[tuple[str, str], str] = {}
@@ -505,12 +581,13 @@ def main() -> None:
         if old.name != "looks.json":  # that one is written by plant_looks.py
             old.unlink()
     plans = collect_plans()
-    calendar, geometry, roofs = {}, {}, {}
+    calendar, geometry, roofs, overdue = {}, {}, {}, {}
     for stem, path in plans.items():
         scene, manager = load(path)
         calendar[stem] = calendar_golden(scene, manager)
         geometry[stem] = geometry_golden(scene)
         roofs[stem] = roof_golden(scene)
+        overdue[stem] = overdue_golden(scene, manager)
         if stem == "edge-cases":
             dump(GOLDEN / "presence.json", {stem: presence_golden(scene)})
     dump(GOLDEN / "calendar.json", calendar)
@@ -540,6 +617,10 @@ def main() -> None:
     dump(GOLDEN / "records.json", [
         {"plan": stem, **field_golden(plans[stem], target)}
         for stem, target in (("raised-bed.de", first_logged), ("edge-cases", uid(8)))])
+    dump(GOLDEN / "tasks.json", {
+        "plans": [{"plan": stem, **task_golden(plans[stem], bed)}
+                  for stem, bed in (("balcony", None), ("edge-cases", uid(8)))],
+        "old": old_ticks_golden(plans["edge-cases"]), "status": status_golden(), "overdue": overdue})
     dump(ROOT / "src" / "data" / "names.json", names())
     dump(ROOT / "src" / "data" / "colors.json", colors())
 

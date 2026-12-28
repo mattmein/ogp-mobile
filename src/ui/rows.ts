@@ -12,16 +12,15 @@ export interface CalendarRow {
   start: IsoDate;
   end: IsoDate;
   count: number;
+  /** So many more of the species stand outside the bed that is shown: a tick is about them, too. */
+  others: number;
   /** Names of the beds it concerns; empty when a single bed is shown anyway. */
   places: string[];
 }
 
 export function calendarRow(plan: PlanModel, task: Task, lang: Lang, bedId: string | null): CalendarRow {
-  const plants = task.bedId
-    ? []
-    : plan.plants.filter(
-        (p) => p.speciesKey === task.speciesKey && p.calendar && (!bedId || p.bedId === bedId),
-      );
+  const all = task.bedId ? [] : plan.plants.filter((p) => p.speciesKey === task.speciesKey && p.calendar);
+  const plants = bedId ? all.filter((p) => p.bedId === bedId) : all;
   const bedIds = task.bedId ? [task.bedId] : [...new Set(plants.map((p) => p.bedId ?? ''))];
   const first = plants[0];
   return {
@@ -31,6 +30,7 @@ export function calendarRow(plan: PlanModel, task: Task, lang: Lang, bedId: stri
     start: task.start,
     end: task.end,
     count: plants.length,
+    others: all.length - plants.length,
     places: bedId
       ? []
       : bedIds.flatMap((id) => {

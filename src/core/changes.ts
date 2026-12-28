@@ -4,17 +4,19 @@ import { stringifyLossless } from './lossless';
 import { noteBook, notesOf } from './notes';
 import { isDict } from './plan';
 import { asRecord, type Book, isSameFields, readRoot, str } from './records';
+import { ownTaskBook, ownTasksOf, tickBook, ticksOf } from './tasks';
 import { troubleBook, troublesOf } from './troubles';
-import type { Entry, Op, OpResult, PlanModel } from './types';
+import type { Entry, Op, OpResult, PlanModel, Tick } from './types';
 
 export { PlanWriteError } from './records';
 
 // Harvests first: the notes that belong to them come over with them.
-const books = [harvestBook, troubleBook, noteBook] as const;
+const books = [harvestBook, troubleBook, noteBook, ownTaskBook, tickBook] as const;
 
 /** The book of a kind takes the entries of this kind only, which the compiler cannot see here. */
 const bookOf = (kind: Op['kind']): Book =>
-  (kind === 'trouble' ? troubleBook : kind === 'note' ? noteBook : harvestBook) as unknown as Book;
+  (kind ? byKind[kind] : harvestBook) as unknown as Book;
+const byKind = { trouble: troubleBook, note: noteBook, task: ownTaskBook, tick: tickBook };
 
 export const recordId = (op: Op): string => (op.type === 'delete' ? op.base.id : op.entry.id);
 
@@ -30,6 +32,8 @@ export function allEntries(plan: PlanModel): Map<string, Entry> {
     ...entriesOf(plan.harvestLogs, Object.keys(plan.harvestLogs)).map(({ entry }) => entry),
     ...troublesOf(plan.pestLogs, Object.keys(plan.pestLogs)).map(({ entry }) => entry),
     ...notesOf(plan),
+    ...ownTasksOf(plan),
+    ...ticksOf(plan).values(),
   ];
   return new Map(entries.map((entry) => [entry.id, entry]));
 }
@@ -37,7 +41,10 @@ export function allEntries(plan: PlanModel): Map<string, Entry> {
 /** Does the file already say what this change wants? */
 function isDone(op: Op, current: Entry | null): boolean {
   if (op.type === 'delete') return current === null;
-  return current !== null && (op.type === 'add' || sameEntry(op.kind, current, op.entry));
+  if (current === null) return false;
+  // A task that two people have ticked off is done, whoever was first.
+  if (op.kind === 'tick') return (current as Tick).status === op.entry.status;
+  return op.type === 'add' || sameEntry(op.kind, current, op.entry);
 }
 
 /**
@@ -69,7 +76,7 @@ export function applyOps(text: string, ops: Op[]): { text: string; results: OpRe
       book.add(root, op);
       return { opId, outcome: 'applied' };
     }
-    if (!record || !current || !sameEntry(kind, current, op.base)) {
+    if (!record || !current || (kind !== 'tick' && !sameEntry(kind, current, op.base))) {
       return { opId, outcome: 'conflict', current };
     }
     if (op.type === 'delete') book.remove(root, targetId, record);

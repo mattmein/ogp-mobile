@@ -1,5 +1,5 @@
 /** Every text of the app. A key missing in one language is a compile error. */
-import type { ActivityKind, IsoDate, Lang } from './core/types';
+import type { IsoDate, Lang, WorkKind } from './core/types';
 import { recall } from './store/settings';
 
 const de = {
@@ -45,6 +45,25 @@ const de = {
   showInPlan: 'Im Plan zeigen',
   plants: '{n} Pflanzen',
   onePlant: '1 Pflanze',
+  others: 'und {n} weitere im Garten',
+  showMore: '{n} weitere zeigen',
+  overdue: 'Überfällig',
+  until: 'bis {date}',
+  undated: 'ohne Datum',
+  tickOff: '{name} erledigt',
+  tickAgain: 'Wieder abhaken',
+  openAgain: 'Wieder öffnen',
+  isOpen: 'offen',
+  doneOn: 'erledigt am {date}',
+  dismissed: 'verworfen',
+  snoozedUntil: 'zurückgestellt bis {date}',
+  ownTask: 'Aufgabe',
+  addTask: 'Aufgabe eintragen',
+  editTask: 'Aufgabe ändern',
+  taskTitle: 'Was ist zu tun?',
+  taskEmpty: 'Bitte schreiben, was zu tun ist.',
+  bed: 'Beet',
+  withoutBed: 'Kein Beet',
   addHarvest: 'Ernte eintragen',
   editHarvest: 'Ernte ändern',
   wholeBed: 'Ganzes Beet',
@@ -257,6 +276,25 @@ const en: Texts = {
   showInPlan: 'Show in plan',
   plants: '{n} plants',
   onePlant: '1 plant',
+  others: 'and {n} more in the garden',
+  showMore: 'Show {n} more',
+  overdue: 'Overdue',
+  until: 'until {date}',
+  undated: 'no date',
+  tickOff: '{name} done',
+  tickAgain: 'Tick off again',
+  openAgain: 'Open again',
+  isOpen: 'open',
+  doneOn: 'done on {date}',
+  dismissed: 'dismissed',
+  snoozedUntil: 'snoozed until {date}',
+  ownTask: 'Task',
+  addTask: 'Add task',
+  editTask: 'Edit task',
+  taskTitle: 'What needs doing?',
+  taskEmpty: 'Write what needs doing.',
+  bed: 'Bed',
+  withoutBed: 'No bed',
   addHarvest: 'Add harvest',
   editHarvest: 'Edit harvest',
   wholeBed: 'Whole bed',
@@ -426,7 +464,7 @@ const en: Texts = {
 
 const texts = { de, en } satisfies Record<Lang, Texts>;
 
-export const activityNames: Record<Lang, Record<ActivityKind, string>> = {
+export const activityNames: Record<Lang, Record<WorkKind, string>> = {
   de: {
     indoor_sow: 'Vorziehen',
     direct_sow: 'Direkt säen',
@@ -436,6 +474,7 @@ export const activityNames: Record<Lang, Record<ActivityKind, string>> = {
     harvest: 'Ernten',
     succession_sow: 'Säen (Anbaufolge)',
     succession_clear: 'Abräumen (Anbaufolge)',
+    own: 'Eigene Aufgaben',
   },
   en: {
     indoor_sow: 'Start indoors',
@@ -446,6 +485,7 @@ export const activityNames: Record<Lang, Record<ActivityKind, string>> = {
     harvest: 'Harvest',
     succession_sow: 'Sow (succession)',
     succession_clear: 'Clear (succession)',
+    own: 'Own tasks',
   },
 };
 

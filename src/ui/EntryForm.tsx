@@ -7,9 +7,9 @@ import { Sheet } from './Sheet';
 /** The frame of every form for an entry: saves once, says what is wrong, asks before it deletes. */
 export function EntryForm(props: {
   title: string;
-  /** What the entry belongs to. */
-  target: string;
-  place: string;
+  /** What the entry belongs to, if that is not part of the form. */
+  target?: string;
+  place?: string;
   error: TextKey | null;
   onError: (error: TextKey | null) => void;
   /** Something is not ready to be saved. */
@@ -51,10 +51,12 @@ export function EntryForm(props: {
           else void store(next);
         }}
       >
-        <p class="form-target">
-          <strong>{target}</strong>
-          {place && place !== target && <span class="muted">{place}</span>}
-        </p>
+        {target && (
+          <p class="form-target">
+            <strong>{target}</strong>
+            {place && place !== target && <span class="muted">{place}</span>}
+          </p>
+        )}
         {props.children}
         {error && (
           <p class="error" role="alert">

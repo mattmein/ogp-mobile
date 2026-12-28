@@ -106,7 +106,7 @@ export function redo({ item, current }: Undone): Op {
   if (!entry && !current) throw new Error('nothing to repeat');
   const change = !entry
     ? { type: 'delete', base: current }
-    : current
+    : current && kind !== 'tick'
       ? { type: 'edit', entry, base: current }
       : { type: 'add', entry };
   if (kind) return { kind, opId, targetId, ...change } as Op;

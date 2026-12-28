@@ -1,5 +1,5 @@
 /**
- * What harvests, troubles and notes have in common: how a plan's text is opened for
+ * What all kinds of entries have in common: how a plan's text is opened for
  * writing, and how single fields of a record change. Nothing is repaired: a file with an
  * odd shape stays as it is.
  */
@@ -90,6 +90,8 @@ export function readRoot(text: string): JObject {
   childObject(root, 'harvest_logs');
   childObject(root, 'pest_disease_logs');
   childObject(root, 'garden_journal_notes');
+  childObject(root, 'manual_tasks');
+  childObject(root, 'task_states');
   return root;
 }
 

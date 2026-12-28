@@ -69,7 +69,7 @@ test('notes a disease at a tree, and that it is over', async ({ context }) => {
   await page.locator('.info').getByRole('button', { name: 'Details' }).click();
   await expect(page.locator('dialog.page')).toBeVisible();
   await page.locator('dialog.page').getByRole('button', { name: /^Monilia/ }).click();
-  await page.getByLabel('Erledigt').check();
+  await page.getByLabel('Erledigt', { exact: true }).check();
   await page.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.locator('dialog.page')).toContainText('erledigt');
   await page.getByRole('button', { name: 'Zurück zum Plan' }).click();

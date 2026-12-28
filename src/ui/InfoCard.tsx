@@ -1,26 +1,37 @@
 import { ACTIVITY_KINDS } from '../core/calendar';
 import { bedLabel, plantLabel, speciesLabel, typeLabel } from '../core/names';
-import type { Lang, Plant, PlanModel, Task } from '../core/types';
+import type { Lang, OwnTask, Plant, PlanModel, Task } from '../core/types';
 import { activityNames, formatRange, type T } from '../i18n';
 import { troubleText } from './details';
 import { UiIcon } from './icons';
 import type { TroubleRow } from './journal';
+import { OwnTaskRow } from './TaskRow';
+import type { Ticks } from './tasks';
 
-/** When something has to be done for a plant in the year of these tasks. */
-export function PlantDates({ plant, tasks, lang }: { plant: Plant; tasks: Task[]; lang: Lang }) {
+/** When something has to be done for a plant in the year of these tasks, and what is done. */
+export function PlantDates(props: { plant: Plant; tasks: Task[]; ticks: Ticks; lang: Lang; t: T }) {
+  const { plant, tasks, ticks, lang, t } = props;
   const own = tasks.filter((task) => !task.bedId && task.speciesKey === plant.speciesKey);
   if (!own.length) return null;
   return (
     <dl class="dates">
-      {ACTIVITY_KINDS.flatMap((kind) => own.filter((task) => task.kind === kind)).map((task) => (
-        <div key={task.id}>
-          <dt>
-            <i class={`act-${task.kind}`} />
-            {activityNames[lang][task.kind]}
-          </dt>
-          <dd>{formatRange(task.start, task.end, lang)}</dd>
-        </div>
-      ))}
+      {ACTIVITY_KINDS.flatMap((kind) => own.filter((task) => task.kind === kind)).map((task) => {
+        const isDone = ticks.statusOf(task.id) === 'done';
+        return (
+          <div key={task.id} class={isDone ? 'done' : ''}>
+            <dt>
+              <i class={`act-${task.kind}`} />
+              {activityNames[lang][task.kind]}
+              {isDone && (
+                <span role="img" aria-label={t('resolved')}>
+                  <UiIcon name="check" size={16} />
+                </span>
+              )}
+            </dt>
+            <dd>{formatRange(task.start, task.end, lang)}</dd>
+          </div>
+        );
+      })}
     </dl>
   );
 }
@@ -45,12 +56,18 @@ export function InfoCard(props: {
   bedIsOpen: boolean;
   /** Pests and diseases that are still going on. */
   troubles: TroubleRow[];
+  /** For a bed: the gardener's own tasks there that are not done. */
+  ownTasks: OwnTask[];
+  ticks: Ticks;
   canEnter: boolean;
   lang: Lang;
   t: T;
   onHarvest: () => void;
   onAddTrouble: () => void;
   onAddNote: () => void;
+  /** Null where the desktop knows no tasks. */
+  onAddTask: (() => void) | null;
+  onOwnTask: (task: OwnTask) => void;
   onTrouble: (row: TroubleRow) => void;
   onOpenBed: (bedId: string) => void;
   onDetails: () => void;
@@ -102,7 +119,7 @@ export function InfoCard(props: {
           <UiIcon name="close" size={20} />
         </button>
       </header>
-      {plant && <PlantDates plant={plant} tasks={tasks} lang={lang} />}
+      {plant && <PlantDates {...{ plant, tasks, ticks: props.ticks, lang, t }} />}
       {contents.length > 0 && <p>{contents.join(', ')}</p>}
       {harvested && <p>{t('harvest')} {t('yearTotal', { year, total: harvested })}</p>}
       {props.troubles.map((row) => {
@@ -117,6 +134,17 @@ export function InfoCard(props: {
           </button>
         );
       })}
+      {props.ownTasks.length > 0 && (
+        <ul class="own-tasks">
+          {props.ownTasks.map((task) => (
+            <OwnTaskRow
+              key={task.id}
+              {...{ plan, task, bedId: selectedId, ticks: props.ticks, lang, t }}
+              onOpen={props.onOwnTask}
+            />
+          ))}
+        </ul>
+      )}
       {openable && !bedIsOpen && (
         <button type="button" class="text-button" onClick={() => props.onOpenBed(openable.id)}>
           {t('onlyThisBed')}
@@ -136,6 +164,12 @@ export function InfoCard(props: {
             <UiIcon name="note" />
             {t('notes')}
           </button>
+          {props.onAddTask && (
+            <button type="button" aria-label={t('addTask')} onClick={props.onAddTask}>
+              <UiIcon name="task" />
+              {t('ownTask')}
+            </button>
+          )}
         </div>
       )}
     </section>

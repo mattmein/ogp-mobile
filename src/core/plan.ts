@@ -217,6 +217,11 @@ export function parsePlan(source: string): PlanModel {
     harvestLogs: dict(data.harvest_logs),
     pestLogs: dict(data.pest_disease_logs),
     journalNotes: dict(data.garden_journal_notes),
+    manualTasks: dict(data.manual_tasks),
+    taskStates: dict(data.task_states),
+    taskCompletions: (Array.isArray(data.task_completions) ? data.task_completions : []).filter(
+      (id) => typeof id === 'string',
+    ),
   };
 }
 

@@ -2,7 +2,7 @@
 import { ACTIVITY_KINDS } from '../core/calendar';
 import { addDays, isoYear, parseFrost } from '../core/dates';
 import { isDict, strictIsoDate } from '../core/plan';
-import type { ActivityKind, IsoDate, Lang, PlanModel, Task } from '../core/types';
+import type { ActivityKind, IsoDate, Lang, PlanModel, Task, WorkKind } from '../core/types';
 import { calendarRow } from './rows';
 
 export interface Month {
@@ -36,6 +36,7 @@ export function positionOf(day: IsoDate): number {
 export function timelineYears(plan: PlanModel, today: IsoDate): number[] {
   const now = isoYear(today);
   const days: unknown[] = plan.succession.flatMap((entry) => [entry.start, entry.end]);
+  days.push(...Object.values(plan.manualTasks).map((task) => isDict(task) && task.date));
   for (const history of Object.values(plan.harvestLogs)) {
     if (isDict(history) && Array.isArray(history.records)) {
       days.push(...history.records.map((record) => isDict(record) && record.date));
@@ -54,15 +55,20 @@ export function timelineYears(plan: PlanModel, today: IsoDate): number[] {
   return Array.from({ length: last - first + 1 }, (_, i) => first + i);
 }
 
-/** What is to do in each month, by its index. */
-export function kindsByMonth(tasks: Task[]): Map<number, ActivityKind[]> {
-  const months = new Map<number, Set<ActivityKind>>();
+/** What is to do in each month, by its index; `ownDays` are those of the gardener's own tasks. */
+export function kindsByMonth(tasks: Task[], ownDays: IsoDate[] = []): Map<number, WorkKind[]> {
+  const months = new Map<number, Set<WorkKind>>();
   for (const { start, end, kind } of tasks) {
     for (let i = Math.floor(positionOf(start)); i <= Math.floor(positionOf(end)); i++) {
       months.set(i, (months.get(i) ?? new Set()).add(kind));
     }
   }
-  return new Map([...months].map(([i, own]) => [i, ACTIVITY_KINDS.filter((kind) => own.has(kind))]));
+  for (const day of ownDays) {
+    const i = Math.floor(positionOf(day));
+    months.set(i, (months.get(i) ?? new Set()).add('own'));
+  }
+  const kinds: WorkKind[] = [...ACTIVITY_KINDS, 'own'];
+  return new Map([...months].map(([i, own]) => [i, kinds.filter((kind) => own.has(kind))]));
 }
 
 export interface Bar {

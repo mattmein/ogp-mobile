@@ -6,6 +6,9 @@ Kleine Web-App für Handy und Tablet, die Pläne von
 - **Kalender:** was in welchem Monat vorgezogen, gesät, ausgepflanzt und geerntet wird, für den
   ganzen Garten oder ein Beet. *Monat* ist eine Liste, *Jahr* zeigt eine Zeile je Pflanzenart mit Balken.
   Die Monate wischt man zur Seite, auch über Neujahr hinaus; *Heute* führt zurück.
+- **Aufgaben:** im Kalender abhaken, was erledigt ist, und mit *+* eigene Aufgaben eintragen, mit oder ohne
+  Datum und Beet. Der aktuelle Monat beginnt mit dem, was überfällig ist. Haken und Aufgaben stehen auch am
+  Computer, und umgekehrt.
 - **Plan:** der Garten in 2D, zum Verschieben und Zoomen. Was im gewählten Monat ansteht, ist farbig.
   Der Schalter *2D | 3D* zeigt ihn als schlichtes Modell: mit einem Finger drehen, mit zwei Fingern
   zoomen und verschieben. Blüte, Früchte und Herbstlaub richten sich nach dem Monat.
@@ -20,9 +23,8 @@ Kleine Web-App für Handy und Tablet, die Pläne von
   Am Computer stehen die Einträge an derselben Stelle wie die dort gemachten.
 - **Gemeinsam:** mehrere Personen arbeiten auf derselben Datei in Google Drive.
 
-Am Layout ändert die App nichts, nur die Nadeln der Notizen kommen dazu. Der Kalender zeigt, was laut Plan ansteht, auch wenn es am Computer
-schon als erledigt abgehakt ist. Die App läuft im Browser, lässt sich auf den Startbildschirm legen und
-funktioniert auch ohne Netz; Einträge werden dann später abgeglichen.
+Am Layout ändert die App nichts, nur die Nadeln der Notizen kommen dazu. Die App läuft im Browser, lässt sich
+auf den Startbildschirm legen und funktioniert auch ohne Netz; Einträge werden dann später abgeglichen.
 
 ## Benutzen
 
@@ -37,6 +39,15 @@ ein Tipp auf die Statuszeile. Einträge warten so lange auf dem Gerät. Safari l
 Seiten, die sieben Tage nicht benutzt wurden: Lege die App deshalb auf den Startbildschirm und achte
 darauf, dass oben *Gespeichert* steht. Steht dort *nicht gegengeprüft*, konnte die App noch nicht
 nachsehen, ob gleichzeitig jemand anderes gespeichert hat. Sie holt das beim nächsten Abgleich nach.
+
+### Aufgaben
+
+- Ein Haken gilt für die ganze Pflanzenart in diesem Jahr, nicht für ein einzelnes Beet. So rechnet auch Open
+  Garden Planner. Stehen weitere Pflanzen der Art woanders, sagt die App das dazu.
+- Arbeiten aus dem Kalender gelten 14 Tage lang als überfällig, eigene Aufgaben, bis sie erledigt sind.
+- Zurückstellen und verwerfen geht nur am Computer. Zurückgestelltes ist hier blasser und trägt sein Datum,
+  Verworfenes fehlt.
+- Aufgaben zum Boden und Frostwarnungen zeigt nur der Computer.
 
 ### Fotos
 

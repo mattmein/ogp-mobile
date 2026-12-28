@@ -14,6 +14,9 @@ export type ActivityKind =
   | 'succession_sow'
   | 'succession_clear';
 
+/** What a month can hold: work from the calendar, and what the gardener has written down. */
+export type WorkKind = ActivityKind | 'own';
+
 /** One raw object of the `.ogp` file. Only read what you check. */
 export interface RawObject {
   type?: string;
@@ -109,6 +112,12 @@ export interface PlanModel {
   pestLogs: Record<string, unknown>;
   /** Raw `garden_journal_notes` value. */
   journalNotes: Record<string, unknown>;
+  /** Raw `manual_tasks` value: the gardener's own tasks. */
+  manualTasks: Record<string, unknown>;
+  /** Raw `task_states` value, by the task's id. */
+  taskStates: Record<string, unknown>;
+  /** Ids from `task_completions`, all that old plans know about what is done. */
+  taskCompletions: string[];
 }
 
 /** One dated thing to do. */
@@ -167,13 +176,33 @@ export interface NoteEntry {
   pinId: string | null;
 }
 
-export type Entry = HarvestEntry | TroubleEntry | NoteEntry;
+/** Something the gardener wants to do, as the desktop stores it. */
+export interface OwnTask {
+  id: string;
+  /** Empty: some day. */
+  date: IsoDate | '';
+  title: string;
+  notes: string;
+  bedId: string | null;
+}
+
+/** What the plan knows about a task of either kind. A task without one is open. */
+export interface Tick {
+  /** `tickId` of the task. */
+  id: string;
+  status: 'open' | 'done' | 'dismissed';
+  doneDate: string | null;
+  /** The desktop hides the task until then. */
+  snoozeUntil: string | null;
+}
+
+export type Entry = HarvestEntry | TroubleEntry | NoteEntry | OwnTask | Tick;
 
 /**
  * A change that is replayed onto the newest file text. The app never writes "its" copy of
  * a plan; it repeats these on whatever is in the cloud now.
  */
-export type Op = HarvestOp | TroubleOp | NoteOp;
+export type Op = HarvestOp | TroubleOp | NoteOp | OwnTaskOp | TickOp;
 
 /** Harvests came first: a change that still waits on somebody's phone has no `kind`. */
 export type HarvestOp = { kind?: undefined; opId: string; targetId: string } & (
@@ -190,6 +219,13 @@ export type HarvestOp = { kind?: undefined; opId: string; targetId: string } & (
 export type TroubleOp = { kind: 'trouble'; opId: string; targetId: string } & Change<TroubleEntry>;
 /** Its target is the note itself. */
 export type NoteOp = { kind: 'note'; opId: string; targetId: string } & Change<NoteEntry>;
+/** Its target is the task itself. */
+export type OwnTaskOp = { kind: 'task'; opId: string; targetId: string } & Change<OwnTask>;
+/** Its target is the task it is about. The last tick stands: nobody is asked about it. */
+export type TickOp = { kind: 'tick'; opId: string; targetId: string } & (
+  | { type: 'add'; entry: Tick }
+  | { type: 'delete'; base: Tick }
+);
 
 type Change<E> =
   | { type: 'add'; entry: E }

@@ -4,9 +4,11 @@ import { ACTIVITY_KINDS } from '../core/calendar';
 import type { IsoDate, Lang, PlanModel, Task } from '../core/types';
 import { activityNames, formatDate, formatRange, type T } from '../i18n';
 import { CalendarNotes } from './CalendarView';
-import { ActivityIcon } from './icons';
+import { ActivityIcon, UiIcon } from './icons';
 import { calendarRow } from './rows';
 import { Sheet } from './Sheet';
+import { TaskRow } from './TaskRow';
+import type { Ticks } from './tasks';
 import { type Place, TimeAxis, TimeScroller, useTimeScroll } from './TimeAxis';
 import { type BarRow, barRows, frostDays, type Month, MONTHS_IN_VIEW, positionOf } from './timeline';
 
@@ -23,6 +25,7 @@ export function YearView(props: {
   today: IsoDate;
   place: Place;
   bedId: string | null;
+  ticks: Ticks;
   lang: Lang;
   t: T;
   onPickMonth: (month: Month) => void;
@@ -99,21 +102,24 @@ export function YearView(props: {
                 <button type="button" class="bars" onClick={() => setOpen({ row, from: edge.current })}>
                   <span class="bars-name">{row.label}</span>
                   <span class="lanes" style={{ '--lanes': row.lanes } as CSSProperties}>
-                    {row.bars.map((bar) => (
-                      <i
-                        key={bar.id}
-                        class={`work act-${bar.kind}`}
-                        style={
-                          {
-                            '--at': bar.middle - origin,
-                            '--long': bar.length,
-                            '--lane': bar.lane,
-                          } as CSSProperties
-                        }
-                      >
-                        <ActivityIcon kind={bar.kind} size={14} />
-                      </i>
-                    ))}
+                    {row.bars.map((bar) => {
+                      const isDone = props.ticks.statusOf(bar.id) === 'done';
+                      return (
+                        <i
+                          key={bar.id}
+                          class={`work act-${bar.kind}${isDone ? ' done' : ''}`}
+                          style={
+                            {
+                              '--at': bar.middle - origin,
+                              '--long': bar.length,
+                              '--lane': bar.lane,
+                            } as CSSProperties
+                          }
+                        >
+                          {isDone ? <UiIcon name="check" size={14} /> : <ActivityIcon kind={bar.kind} size={14} />}
+                        </i>
+                      );
+                    })}
                   </span>
                 </button>
               </li>
@@ -128,29 +134,29 @@ export function YearView(props: {
         <Sheet title={open.row.label} closeLabel={t('close')} onClose={() => setOpen(null)}>
           <ul class="when">
             {openTasks().map((task) => {
-              const { count, places } = calendarRow(plan, task, lang, bedId);
+              const { label, count, places, others } = calendarRow(plan, task, lang, bedId);
+              const title = activityNames[lang][task.kind];
+              const show = () => {
+                setOpen(null);
+                props.onShowTask(task);
+              };
               return (
-                <li key={task.id}>
-                  <button
-                    type="button"
-                    class="row"
-                    title={t('showInPlan')}
-                    disabled={!count}
-                    onClick={() => {
-                      setOpen(null);
-                      props.onShowTask(task);
-                    }}
-                  >
+                <TaskRow
+                  key={task.id}
+                  {...{ id: task.id, title, ticks: props.ticks, lang, t }}
+                  name={`${label}: ${title}`}
+                  hint={t('showInPlan')}
+                  onOpen={count ? show : null}
+                  badge={
                     <span class={`badge act-${task.kind}`}>
                       <ActivityIcon kind={task.kind} />
                     </span>
-                    <span class="row-main">
-                      <span class="row-title">{activityNames[lang][task.kind]}</span>
-                      <span class="row-date">{formatRange(task.start, task.end, lang, true)}</span>
-                      {places.length > 0 && <span class="row-sub">{places.join(', ')}</span>}
-                    </span>
-                  </button>
-                </li>
+                  }
+                >
+                  <span class="row-date">{formatRange(task.start, task.end, lang, true)}</span>
+                  {places.length > 0 && <span class="row-sub">{places.join(', ')}</span>}
+                  {others > 0 && <span class="row-sub">{t('others', { n: others })}</span>}
+                </TaskRow>
               );
             })}
           </ul>

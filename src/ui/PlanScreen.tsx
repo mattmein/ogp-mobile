@@ -7,9 +7,10 @@ import type { Point } from '../core/geometry';
 import { desktopSpeciesFor, entriesOf, harvestNoteText } from '../core/harvest';
 import { bedLabel, plantLabel, speciesLabel, targetLabel } from '../core/names';
 import type { PlacedNote } from '../core/notes';
-import { plantPresent } from '../core/plan';
+import { plantPresent, strictIsoDate } from '../core/plan';
+import { ownTasksOf, tickId } from '../core/tasks';
 import { troublesOf } from '../core/troubles';
-import type { HarvestEntry, IsoDate, Lang, NoteEntry, TroubleEntry } from '../core/types';
+import type { HarvestEntry, IsoDate, Lang, NoteEntry, OwnTask, TroubleEntry } from '../core/types';
 import { activityNames, formatDate, formatMonth, type T } from '../i18n';
 import type { StoredPhoto } from '../store/db';
 import type { PlanSession, Snapshot } from '../store/session';
@@ -32,6 +33,8 @@ import { PlanView } from './PlanView';
 import { harvestGroups } from './rows';
 import { SyncSheet } from './SyncSheet';
 import { needsAttention, statusText } from './status';
+import { TaskSheet, type TaskDraft, canHaveTask } from './TaskSheet';
+import { ownTaskAbout, readTicks, type Ticks } from './tasks';
 import { Switch } from './Switch';
 import { MonthStrip } from './TimeAxis';
 import { isInView, type Month, monthIndex, timelineYears } from './timeline';
@@ -46,6 +49,7 @@ type Open =
   | { sheet: 'folder'; wanted: Wanted }
   | { sheet: 'trouble'; targetId: string; entry: TroubleEntry | null }
   | { sheet: 'note'; place: string; at: Point; entry: PlacedNote | null }
+  | { sheet: 'task'; entry: OwnTask | null; date: IsoDate; bedId: string | null }
   /** For somebody who may not change the plan. */
   | { sheet: 'look'; title: string; about: string; photo: string | null }
   | {
@@ -60,7 +64,8 @@ type Open =
 type Removal =
   | { targetId: string; base: HarvestEntry }
   | { kind: 'trouble'; targetId: string; base: TroubleEntry }
-  | { kind: 'note'; targetId: string; base: NoteEntry };
+  | { kind: 'note'; targetId: string; base: NoteEntry }
+  | { kind: 'task'; targetId: string; base: OwnTask };
 
 /** The day changes while the app sleeps in the background. */
 function useToday(): IsoDate {
@@ -160,10 +165,15 @@ export function PlanScreen(props: {
   );
   const monthTasks = useMemo(() => tasksInMonth(tasks, year, month), [tasks, year, month]);
 
+  const known = useMemo(() => readTicks(plan, today), [plan, today]);
+
   const { highlights, absent } = useMemo(() => {
     const from = monthStart(year, month);
     const to = monthEnd(year, month);
-    const shown = species ? monthTasks.filter((task) => task.speciesKey === species) : monthTasks;
+    // What is done is not waiting any more, unless somebody asks where the plants are.
+    const shown = monthTasks.filter((task) =>
+      species ? task.speciesKey === species : known.statusOf(task.id) === 'open',
+    );
     const marks = kindsByPlant(plan, shown);
     const away = new Set<string>();
     for (const plant of plan.plants) {
@@ -173,7 +183,7 @@ export function PlanScreen(props: {
       if (removed || (bedId && plant.bedId !== bedId)) marks.delete(plant.id);
     }
     return { highlights: marks, absent: away };
-  }, [plan, monthTasks, species, bedId, year, month]);
+  }, [plan, monthTasks, species, bedId, year, month, known]);
   const kinds = ACTIVITY_KINDS.filter((kind) =>
     [...highlights.values()].some((own) => own.includes(kind)),
   );
@@ -271,10 +281,40 @@ export function PlanScreen(props: {
     await session.record(base ? { ...op, type: 'edit', entry, base } : { ...op, type: 'add', entry }, photo);
     setOpen(null);
   };
+  const saveTask = async (base: OwnTask | null, draft: TaskDraft) => {
+    const entry: OwnTask = { id: base?.id ?? crypto.randomUUID(), ...draft };
+    const op = { kind: 'task', opId: crypto.randomUUID(), targetId: entry.id } as const;
+    await session.record(base ? { ...op, type: 'edit', entry, base } : { ...op, type: 'add', entry });
+    setOpen(null);
+  };
+  const setTick = async (targetId: string, isDone: boolean) => {
+    const base = known.get(targetId);
+    const op = { kind: 'tick', opId: crypto.randomUUID(), targetId } as const;
+    const entry = { id: tickId(targetId), status: 'done', doneDate: today, snoozeUntil: null } as const;
+    if (isDone) await session.record({ ...op, type: 'add', entry });
+    else if (base) await session.record({ ...op, type: 'delete', base });
+  };
   const remover = (what: Removal) => async () => {
     await session.record({ ...what, type: 'delete', opId: crypto.randomUUID() });
     setOpen(null);
   };
+
+  const ticks = useMemo<Ticks>(
+    () => ({ ...known, set: canEnter ? (id, isDone) => settle(setTick(id, isDone)) : null }),
+    [known, canEnter],
+  );
+  const ownDays = useMemo(
+    () => ownTasksOf(plan, bedId).flatMap((task) => strictIsoDate(task.date) ?? []),
+    [plan, bedId],
+  );
+  const openTask = (entry: OwnTask) => {
+    if (canEnter) return setOpen({ sheet: 'task', entry, date: '', bedId: null });
+    const date = strictIsoDate(entry.date);
+    const about = [date && formatDate(date, lang, true), ownTaskAbout(plan, entry, lang, null)];
+    setOpen({ sheet: 'look', title: entry.title, about: about.filter(Boolean).join(' · '), photo: null });
+  };
+  const addTask = (date: IsoDate, forBed: string | null) =>
+    setOpen({ sheet: 'task', entry: null, date, bedId: forBed && canHaveTask(plan, forBed) ? forBed : null });
 
   const notes = useMemo(() => noteRows(plan, lang, bedId), [plan, lang, bedId]);
   const pins = useMemo(
@@ -419,6 +459,7 @@ export function PlanScreen(props: {
             thisMonth={thisMonth}
             place={place}
             tasks={tasks}
+            ownDays={ownDays}
             lang={lang}
             onPick={showMonth}
           />
@@ -487,12 +528,18 @@ export function PlanScreen(props: {
               harvested={totalsText(selectedRow ?? { entries: [] }, year, lang)}
               bedIsOpen={bedId !== null}
               troubles={troubleRows(plan, lang, selectedId).filter(({ entry }) => !entry.resolved)}
+              ownTasks={
+                selectedPlant ? [] : ownTasksOf(plan, selectedId).filter(({ id }) => known.statusOf(id) === 'open')
+              }
+              ticks={ticks}
               canEnter={canEnter}
               lang={lang}
               t={t}
               onHarvest={harvestSelected}
               onAddTrouble={() => openTrouble(selectedId, null)}
               onAddNote={noteOnSelected}
+              onAddTask={canHaveTask(plan, selectedId) ? () => addTask(today, selectedId) : null}
+              onOwnTask={openTask}
               onTrouble={({ targetId, entry }) => openTrouble(targetId, entry)}
               onOpenBed={showBed}
               onDetails={() => setDetailed(true)}
@@ -550,6 +597,7 @@ export function PlanScreen(props: {
               today={today}
               place={place}
               bedId={bedId}
+              ticks={ticks}
               lang={lang}
               t={t}
               onPickMonth={(picked) => {
@@ -566,12 +614,18 @@ export function PlanScreen(props: {
             <CalendarView
               plan={plan}
               tasks={tasks}
-              year={year}
-              month={month}
+              shown={shown}
+              today={today}
               bedId={bedId}
+              ticks={ticks}
               lang={lang}
               t={t}
               onShowSpecies={showSpecies}
+              onAdd={() => {
+                const isNow = year === thisMonth.year && month === thisMonth.month;
+                addTask(isNow ? today : monthStart(year, month), bedId);
+              }}
+              onOwnTask={openTask}
             />
           )}
         </div>
@@ -592,6 +646,7 @@ export function PlanScreen(props: {
           year={year}
           today={today}
           row={selectedRow}
+          ticks={ticks}
           canEnter={canEnter}
           lang={lang}
           t={t}
@@ -624,7 +679,6 @@ export function PlanScreen(props: {
       {open?.sheet === 'attention' && (
         <AttentionSheet
           snapshot={snapshot}
-          nameOf={(id) => targetLabel(plan, id, lang)}
           lang={lang}
           t={t}
           onResolve={(conflict, choice) => settle(session.resolve(conflict, choice))}
@@ -680,6 +734,19 @@ export function PlanScreen(props: {
               ? remover({ kind: 'note', targetId: open.entry.id, base: open.entry })
               : null
           }
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open?.sheet === 'task' && (
+        <TaskSheet
+          plan={plan}
+          entry={open.entry}
+          date={open.date}
+          bedId={open.bedId}
+          lang={lang}
+          t={t}
+          onSave={(draft) => saveTask(open.entry, draft)}
+          onDelete={open.entry && remover({ kind: 'task', targetId: open.entry.id, base: open.entry })}
           onClose={() => setOpen(null)}
         />
       )}

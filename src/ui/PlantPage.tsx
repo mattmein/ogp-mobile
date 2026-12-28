@@ -9,6 +9,7 @@ import { UiIcon } from './icons';
 import { PlantDates, plantSubtitle } from './InfoCard';
 import type { HarvestRow } from './rows';
 import { Sheet } from './Sheet';
+import type { Ticks } from './tasks';
 
 /** Everything the plan knows about one plant, over the whole screen. */
 export function PlantPage(props: {
@@ -20,6 +21,7 @@ export function PlantPage(props: {
   today: IsoDate;
   /** Its line in the harvest list: a tree alone, others with their kind in the same bed. */
   row: HarvestRow | undefined;
+  ticks: Ticks;
   canEnter: boolean;
   lang: Lang;
   t: T;
@@ -40,7 +42,7 @@ export function PlantPage(props: {
         <section class="card">
           <h3>{t('dates', { year })}</h3>
           {hasDates ? (
-            <PlantDates plant={plant} tasks={tasks} lang={lang} />
+            <PlantDates {...{ plant, tasks, ticks: props.ticks, lang, t }} />
           ) : (
             <p class="muted">{t(hasFrostDates(plan) ? 'noDates' : 'noFrost')}</p>
           )}
