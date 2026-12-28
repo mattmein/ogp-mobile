@@ -67,7 +67,7 @@ describe('the garden', () => {
     const day = '2027-07-15';
     const spots = spotsOf(plan, shapes, day);
     expect(spots.size).toBe(shapes.filter((d) => d.role === 'plant').length);
-    const layer = buildPlants(plan, spots, { day, highlights: new Map(), absent: new Set(), focusBedId: null, colorOf });
+    const layer = buildPlants(plan, spots, { day, highlights: new Map(), absent: new Set(), area: null, colorOf });
     const seen = new Set<string>();
     for (const child of layer.group.children) {
       if (!(child instanceof InstancedMesh)) continue;
@@ -112,7 +112,7 @@ describe('the garden', () => {
     if (!bed) throw new Error('no bed');
     const [gone = '', due = ''] = bed.plantIds;
     const layer = buildPlants(plan, spots, {
-      day, highlights: new Map([[due, ['harvest']]]), absent: new Set([gone]), focusBedId: bed.id, colorOf,
+      day, highlights: new Map([[due, ['harvest']]]), absent: new Set([gone]), area: bed.id, colorOf,
     });
     const ids = layer.group.children.flatMap((child) =>
       child instanceof InstancedMesh ? Array.from({ length: child.count }, (_, i) => layer.idAt(child, i)) : [],

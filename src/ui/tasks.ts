@@ -1,9 +1,11 @@
 /** What the lists of tasks show, computed without any UI. */
-import { targetLabel, speciesLabel } from '../core/names';
+import type { Area } from '../core/areas';
+import { speciesLabel, targetLabel } from '../core/names';
 import { strictIsoDate } from '../core/plan';
+import { daysOf, fromToken } from '../core/seasons';
 import { lateTasks, ownTasksOf, statusOf, type TaskStatus, ticksOf } from '../core/tasks';
 import type { ActivityKind, IsoDate, Lang, OwnTask, PlanModel, Task, Tick } from '../core/types';
-import { activityNames, formatDate, type T } from '../i18n';
+import { activityNames, formatDate, formatRange, type T } from '../i18n';
 import type { Month } from './timeline';
 
 /** What is done and what is not, and how to say so. */
@@ -36,7 +38,7 @@ export function monthTasks(
   work: Task[],
   { year, month }: Month,
   today: IsoDate,
-  bedId: string | null,
+  area: Area,
   ticks: Omit<Ticks, 'set'>,
 ): MonthTasks {
   const shown = `${year}-${String(month).padStart(2, '0')}`;
@@ -45,11 +47,11 @@ export function monthTasks(
   /** What has been ticked off today stays where it was: a slip of the finger can be put right. */
   const isWaiting = ({ id }: { id: string }) =>
     ticks.statusOf(id) === 'open' || (ticks.statusOf(id) === 'done' && ticks.get(id)?.doneDate === today);
-  const own = ownTasksOf(plan, bedId).filter(isShown);
+  const own = ownTasksOf(plan, area).filter(isShown);
   const late = isNow
     ? {
         own: own.filter((task) => strictIsoDate(task.date) && task.date < today && isWaiting(task)),
-        work: lateTasks(plan, today, bedId)
+        work: lateTasks(plan, today, area)
           .filter(isWaiting)
           .sort((a, b) => a.end.localeCompare(b.end)),
       }
@@ -68,8 +70,8 @@ export function monthTasks(
 }
 
 /** "Hochbeet 1 · Zeile 1": what an own task has beside its title. */
-export const ownTaskAbout = (plan: PlanModel, task: OwnTask, lang: Lang, bedId: string | null): string =>
-  [task.bedId && task.bedId !== bedId ? targetLabel(plan, task.bedId, lang) : '', task.notes]
+export const ownTaskAbout = (plan: PlanModel, task: OwnTask, lang: Lang, area: Area): string =>
+  [task.bedId && task.bedId !== area ? targetLabel(plan, task.bedId, lang) : '', task.notes]
     .filter(Boolean)
     .join(' · ');
 
@@ -83,9 +85,14 @@ export function taskName(plan: PlanModel, taskId: string, lang: Lang): string {
     if (taskId === `succession:sow:${bedId}:${id}`) return named(commonName, 'succession_sow');
     if (taskId === `succession:clear:${bedId}:${id}`) return named(commonName, 'succession_clear');
   }
-  const [, key, kind = ''] = /^(.*):([^:]+):\d+$/.exec(taskId) ?? [];
+  const [, key, kind = '', token, year] = /^(.*):([^:@]+)(?:@(\d{4}-\d{4}))?:(\d+)$/.exec(taskId) ?? [];
   const plant = plan.plants.find((p) => p.speciesKey === key);
-  return plant ? named(speciesLabel(plant, lang), kind) : '';
+  if (!plant) return '';
+  const name = named(speciesLabel(plant, lang), kind);
+  if (!token) return name;
+  // A fig is picked twice a year.
+  const { start, end } = daysOf(fromToken(token), Number(year));
+  return start && end ? `${name}, ${formatRange(start, end, lang)}` : name;
 }
 
 /** "erledigt am 10. Juli 2027" */

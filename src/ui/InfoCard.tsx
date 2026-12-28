@@ -1,4 +1,5 @@
-import { ACTIVITY_KINDS } from '../core/calendar';
+import { type Area, ORCHARD } from '../core/areas';
+import { concerns } from '../core/calendar';
 import { bedLabel, plantLabel, speciesLabel, typeLabel } from '../core/names';
 import type { Lang, OwnTask, Plant, PlanModel, Task } from '../core/types';
 import { activityNames, formatRange, type T } from '../i18n';
@@ -8,14 +9,16 @@ import type { TroubleRow } from './journal';
 import { OwnTaskRow } from './TaskRow';
 import type { Ticks } from './tasks';
 
-/** When something has to be done for a plant in the year of these tasks, and what is done. */
+/** What the year brings for a plant, one after the other, and what is done. */
 export function PlantDates(props: { plant: Plant; tasks: Task[]; ticks: Ticks; lang: Lang; t: T }) {
   const { plant, tasks, ticks, lang, t } = props;
-  const own = tasks.filter((task) => !task.bedId && task.speciesKey === plant.speciesKey);
+  const own = tasks
+    .filter((task) => concerns(task, plant))
+    .sort((a, b) => a.start.localeCompare(b.start));
   if (!own.length) return null;
   return (
     <dl class="dates">
-      {ACTIVITY_KINDS.flatMap((kind) => own.filter((task) => task.kind === kind)).map((task) => {
+      {own.map((task) => {
         const isDone = ticks.statusOf(task.id) === 'done';
         return (
           <div key={task.id} class={isDone ? 'done' : ''}>
@@ -36,11 +39,16 @@ export function PlantDates(props: { plant: Plant; tasks: Task[]; ticks: Ticks; l
   );
 }
 
-/** "Tomate · Hochbeet 1": what the name does not say yet; else at least the botanical name. */
+/** "Tomate · Roma · Hochbeet 1": what the name does not say yet; else at least the botanical name. */
 export function plantSubtitle(plan: PlanModel, plant: Plant, lang: Lang): string {
+  const label = plantLabel(plant, lang);
   const species = speciesLabel(plant, lang);
   const bed = plan.bedById.get(plant.bedId ?? '');
-  const parts = [plantLabel(plant, lang).startsWith(species) ? '' : species, bed ? bedLabel(bed, lang) : ''];
+  const parts = [
+    label.startsWith(species) ? '' : species,
+    label.includes(plant.variety) ? '' : plant.variety,
+    bed ? bedLabel(bed, lang) : '',
+  ];
   return parts.filter(Boolean).join(' · ') || plant.scientificName;
 }
 
@@ -53,7 +61,8 @@ export function InfoCard(props: {
   year: number;
   /** This year's harvest of the selection, ready to print. */
   harvested: string;
-  bedIsOpen: boolean;
+  /** What is shown at the moment. */
+  area: Area;
   /** Pests and diseases that are still going on. */
   troubles: TroubleRow[];
   /** For a bed: the gardener's own tasks there that are not done. */
@@ -69,11 +78,11 @@ export function InfoCard(props: {
   onAddTask: (() => void) | null;
   onOwnTask: (task: OwnTask) => void;
   onTrouble: (row: TroubleRow) => void;
-  onOpenBed: (bedId: string) => void;
+  onOpenArea: (area: string) => void;
   onDetails: () => void;
   onClose: () => void;
 }) {
-  const { plan, selectedId, tasks, year, harvested, bedIsOpen, lang, t } = props;
+  const { plan, selectedId, tasks, year, harvested, area, lang, t } = props;
   const plant = plan.plantById.get(selectedId);
   const bed = plan.bedById.get(selectedId);
   if (!plant && !bed) return null;
@@ -100,7 +109,7 @@ export function InfoCard(props: {
         ),
       ].sort((a, b) => a.localeCompare(b, lang))
     : [];
-  const openable = bed ?? parent;
+  const openable = bed?.id ?? parent?.id ?? (plant?.inOrchard ? ORCHARD : null);
 
   return (
     <section class="info" aria-label={title}>
@@ -139,15 +148,15 @@ export function InfoCard(props: {
           {props.ownTasks.map((task) => (
             <OwnTaskRow
               key={task.id}
-              {...{ plan, task, bedId: selectedId, ticks: props.ticks, lang, t }}
+              {...{ plan, task, area: selectedId, ticks: props.ticks, lang, t }}
               onOpen={props.onOwnTask}
             />
           ))}
         </ul>
       )}
-      {openable && !bedIsOpen && (
-        <button type="button" class="text-button" onClick={() => props.onOpenBed(openable.id)}>
-          {t('onlyThisBed')}
+      {openable && !area && (
+        <button type="button" class="text-button" onClick={() => props.onOpenArea(openable)}>
+          {openable === ORCHARD ? t('onlyArea', { name: t('orchard') }) : t('onlyThisBed')}
         </button>
       )}
       {props.canEnter && (

@@ -2,6 +2,7 @@
 
     python tools/plant_looks.py <desktop checkout>
 
+The desktop must know the bloom and harvest periods of a plant (its ADR-093).
 It writes ``src/data/looks.json`` (which plant has which form and colours, and the
 default heights) and ``tests/fixtures/golden/looks.json`` (the desktop's own answers for
 the example plans and for many names, which the tests compare against). It needs numpy and
@@ -28,6 +29,7 @@ from open_garden_planner.core.object_height import (  # noqa: E402
 from open_garden_planner.core.phenology import _evaluate_cached  # noqa: E402
 from open_garden_planner.core.plant_art import recipes, resolve, traits3d  # noqa: E402
 from open_garden_planner.core.plant_height_estimate import estimated_height_cm  # noqa: E402
+from open_garden_planner.models.season_periods import effective_periods  # noqa: E402
 
 #: Ours: where one desktop archetype covers plants that a few triangles must tell apart.
 FORMS = {
@@ -122,15 +124,18 @@ def sprite(kind: str, species: str, category: str | None) -> str:
     return f"{found[0].group}/{found[0].name}" if found else ""
 
 
-def seasons(name: str, record: dict, location: dict) -> list[list[float]]:
+def seasons(name: str, metadata: dict, location: dict) -> list[list[float]]:
     """Leaves, autumn colour, bloom and ripeness (each 0..1) on DAYS, as the 3D view has them."""
     group, stem = name.split("/")
+    record = metadata.get("plant_species") or {}
+    bloom, harvest = (effective_periods(metadata, kind).periods for kind in ("bloom", "harvest"))
     frost = location.get("frost_dates") or {}
     weeks = (record.get("harvest_start"), record.get("harvest_end"))
     states = [_evaluate_cached(
         resolve.SpriteRef(group, stem), day, location.get("latitude", 52.0), None, 0.0,
         (frost.get("last_spring_frost"), frost.get("first_fall_frost")),
-        weeks if None not in weeks else None, "", record.get("anchor") or "last_frost") for day in DAYS]
+        weeks if None not in weeks else None, "", record.get("anchor") or "last_frost",
+        bloom, harvest) for day in DAYS]
     return [[round(v, 2) for v in (s.leaf_density, s.autumn_color, s.bloom, s.ripeness)]
             for s in states]
 
@@ -167,9 +172,11 @@ for path in sorted(PLANS.glob("*.ogp")):
         if found:  # one of each kind is enough
             species = metadata.get("plant_species") or {}
             key = f"{path.stem} {found} {species.get('common_name')}"
+            if path.stem.startswith("seasons"):  # each with periods of its own
+                key += f" {raw['item_id']}"
             if key not in golden["seasons"]:
                 golden["seasons"][key] = [
-                    raw["item_id"], seasons(found, species, data.get("location") or {})]
+                    raw["item_id"], seasons(found, metadata, data.get("location") or {})]
     golden["plans"][path.stem] = rows
 dump(ROOT / "tests" / "fixtures" / "golden" / "looks.json", golden)
 print(len(looks["species"]), "species,", len(golden["sprites"]), "names,", len(golden["plans"]), "plans")

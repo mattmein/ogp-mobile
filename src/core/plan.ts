@@ -8,7 +8,9 @@ import type {
   SpeciesCalendar,
   SuccessionEntry,
 } from './types';
+import { bearsOnWood } from './areas';
 import { plantLabel } from './names';
+import { readPeriods } from './seasons';
 
 /** The newest format this app may WRITE (desktop: MAX_SUPPORTED_FILE_VERSION). */
 export const MAX_VERSION: readonly [number, number] = [1, 5];
@@ -143,6 +145,10 @@ export function parsePlan(source: string): PlanModel {
     const instance = dict(metadata.plant_instance);
     const parent = parentOf.get(id);
     const bed = parent ? bedById.get(parent) : undefined;
+    // Desktop: effective_periods. The plant counts before its species.
+    const periods = (key: string) => readPeriods(instance[key]) ?? readPeriods(species?.[key]);
+    const harvest = periods('harvest_periods');
+    const hasHarvest = harvest !== null && harvest.length > 0;
     const plant: Plant = {
       id,
       objectType,
@@ -151,9 +157,13 @@ export function parsePlan(source: string): PlanModel {
       speciesKey: species ? speciesKey(species) : '_unknown',
       commonName: text(species?.common_name) || text(object.plant_species),
       scientificName: text(species?.scientific_name),
+      variety: text(instance.variety_cultivar).trim(),
       bedId: bed?.id ?? null,
-      edible: species?.edible === true,
+      inOrchard: !bed && bearsOnWood(objectType, species ?? {}, hasHarvest),
+      edible: species?.edible === true || hasHarvest,
       calendar: species ? readCalendar(species) : null,
+      bloom: periods('bloom_periods'),
+      harvest,
       planted: strictIsoDate(instance.planting_date),
       removed: strictIsoDate(instance.removal_date),
     };

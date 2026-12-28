@@ -19,6 +19,7 @@
   --act-harvest: #f0b48f;
   --act-succession_sow: #d3da9b;
   --act-succession_clear: #d4c5b5;
+  --act-bloom: #dd8bc4;
   --act-own: #bfc8cf;
 
   --radius: 14px;
@@ -39,6 +40,7 @@
 .act-harvest { --act: var(--act-harvest); }
 .act-succession_sow { --act: var(--act-succession_sow); }
 .act-succession_clear { --act: var(--act-succession_clear); }
+.act-bloom { --act: var(--act-bloom); }
 .act-own { --act: var(--act-own); }
 
 * { box-sizing: border-box; }
@@ -251,7 +253,8 @@ button:disabled { cursor: default; }
 .row-sub.count { flex: none; }
 /* A task: a box to tick, and beside it the line that leads on. */
 .task { display: flex; }
-.task .row { flex: 1; min-width: 0; padding-inline-start: 0; }
+.task .row { flex: 1; min-width: 0; }
+.tick + .row { padding-inline-start: 0; }
 .tick { display: grid; place-items: center; flex: none; width: 50px; min-height: 52px; }
 .tick span {
   display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--muted); border-radius: 50%;

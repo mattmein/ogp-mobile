@@ -12,7 +12,9 @@ export type ActivityKind =
   | 'transplant'
   | 'harvest'
   | 'succession_sow'
-  | 'succession_clear';
+  | 'succession_clear'
+  /** Nothing to do: it is only shown. */
+  | 'bloom';
 
 /** What a month can hold: work from the calendar, and what the gardener has written down. */
 export type WorkKind = ActivityKind | 'own';
@@ -44,6 +46,12 @@ export interface SpeciesCalendar {
   harden_off_days: number | null;
 }
 
+/** A time that comes every year, as `MM-DD`, both days included; one over New Year ends before it starts. */
+export interface Period {
+  start: string;
+  end: string;
+}
+
 export interface Plant {
   id: string;
   /** TREE, SHRUB or PERENNIAL (which covers vegetables and annuals too). */
@@ -56,10 +64,18 @@ export interface Plant {
   speciesKey: string;
   commonName: string;
   scientificName: string;
+  /** What the gardener has written down; may be empty. */
+  variety: string;
   bedId: string | null;
+  /** Bears fruit or nuts on wood and stands in no bed (core/areas). */
+  inOrchard: boolean;
+  /** Something can be harvested from it. */
   edible: boolean;
   /** `null`: the record cannot be read as a species (the desktop skips it, too). */
   calendar: SpeciesCalendar | null;
+  /** Null: nothing is stated. An own harvest replaces the one counted from the frost; [] is none. */
+  bloom: Period[] | null;
+  harvest: Period[] | null;
   /** First day in the ground (inclusive) and removal day (exclusive). */
   planted: IsoDate | null;
   removed: IsoDate | null;
@@ -124,13 +140,15 @@ export interface PlanModel {
 export interface Task {
   /** The desktop's task id. */
   id: string;
-  source: 'calendar' | 'propagation' | 'succession';
+  source: 'calendar' | 'propagation' | 'succession' | 'bloom';
   kind: ActivityKind;
   speciesKey: string;
   start: IsoDate;
   end: IsoDate;
   /** Only succession tasks carry their bed. */
   bedId: string | null;
+  /** Only the plants of the species that state this period; else those that state none. */
+  period?: Period;
   /** Only succession tasks: the name stored in the plan. */
   name?: string;
 }

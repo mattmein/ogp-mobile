@@ -1,37 +1,33 @@
 /** What the calendar and harvest lists show, computed without any UI. */
-import { ACTIVITY_KINDS, tasksBetween } from '../core/calendar';
+import { type Area, isIn, ORCHARD } from '../core/areas';
+import { ACTIVITY_KINDS, concerns, tasksBetween } from '../core/calendar';
 import { entriesOf } from '../core/harvest';
-import { bedLabel, plantLabel, speciesLabel } from '../core/names';
+import { bedLabel, plantLabel, plantsLabel, speciesLabel } from '../core/names';
 import { isDict } from '../core/plan';
-import type { ActivityKind, HarvestEntry, IsoDate, Lang, PlanModel, Task } from '../core/types';
+import type { ActivityKind, HarvestEntry, IsoDate, Lang, Plant, PlanModel, Task } from '../core/types';
 
 export interface CalendarRow {
-  id: string;
+  task: Task;
   label: string;
-  speciesKey: string;
-  start: IsoDate;
-  end: IsoDate;
   count: number;
-  /** So many more of the species stand outside the bed that is shown: a tick is about them, too. */
+  /** So many more it is about stand outside the area that is shown: a tick counts for them, too. */
   others: number;
-  /** Names of the beds it concerns; empty when a single bed is shown anyway. */
+  /** Names of the beds it concerns; empty when a single area is shown anyway. */
   places: string[];
 }
 
-export function calendarRow(plan: PlanModel, task: Task, lang: Lang, bedId: string | null): CalendarRow {
-  const all = task.bedId ? [] : plan.plants.filter((p) => p.speciesKey === task.speciesKey && p.calendar);
-  const plants = bedId ? all.filter((p) => p.bedId === bedId) : all;
+export function calendarRow(plan: PlanModel, task: Task, lang: Lang, area: Area): CalendarRow {
+  const all = plan.plants.filter((plant) => concerns(task, plant));
+  const plants = all.filter((plant) => isIn(area, plant));
   const bedIds = task.bedId ? [task.bedId] : [...new Set(plants.map((p) => p.bedId ?? ''))];
-  const first = plants[0];
+  const [first, ...more] = plants;
+  const label = first && (task.period ? plantsLabel([first, ...more], lang) : speciesLabel(first, lang));
   return {
-    id: task.id,
-    label: first ? speciesLabel(first, lang) : (task.name ?? task.speciesKey),
-    speciesKey: task.speciesKey,
-    start: task.start,
-    end: task.end,
+    task,
+    label: label ?? task.name ?? task.speciesKey,
     count: plants.length,
     others: all.length - plants.length,
-    places: bedId
+    places: area
       ? []
       : bedIds.flatMap((id) => {
           const bed = plan.bedById.get(id);
@@ -44,13 +40,13 @@ export function calendarSections(
   plan: PlanModel,
   tasks: Task[],
   lang: Lang,
-  bedId: string | null,
+  area: Area,
 ): { kind: ActivityKind; rows: CalendarRow[] }[] {
   return ACTIVITY_KINDS.flatMap((kind) => {
     const rows = tasks
       .filter((task) => task.kind === kind)
-      .map((task) => calendarRow(plan, task, lang, bedId))
-      .sort((a, b) => a.start.localeCompare(b.start) || a.label.localeCompare(b.label, lang));
+      .map((task) => calendarRow(plan, task, lang, area))
+      .sort((a, b) => a.task.start.localeCompare(b.task.start) || a.label.localeCompare(b.label, lang));
     return rows.length ? [{ kind, rows }] : [];
   });
 }
@@ -58,6 +54,7 @@ export function calendarSections(
 export interface HarvestRow {
   key: string;
   label: string;
+  varieties: string;
   /** The plants (or the bed) this row stands for. */
   targetIds: string[];
   /** Where a new entry goes (ADR-003): the plant with the latest one, else the first. */
@@ -69,8 +66,9 @@ export interface HarvestRow {
 }
 
 export interface HarvestGroup {
-  bedId: string | null;
-  /** Null: plants outside any bed, or (with `gone`) entries of removed plants. */
+  /** Null: other plants outside any bed, or (with `gone`) entries of removed plants. */
+  area: Area;
+  /** The bed's name. */
   title: string | null;
   gone: boolean;
   rows: HarvestRow[];
@@ -79,23 +77,24 @@ export interface HarvestGroup {
 export function harvestGroups(
   plan: PlanModel,
   lang: Lang,
-  bedId: string | null,
+  area: Area,
   today: IsoDate,
 ): HarvestGroup[] {
-  const ripe = new Set(
-    tasksBetween(plan, today, today)
-      .filter((task) => task.kind === 'harvest')
-      .map((task) => task.speciesKey),
-  );
+  const harvests = tasksBetween(plan, today, today).filter((task) => task.kind === 'harvest');
+  const isRipe = (id: string) => {
+    const plant = plan.plantById.get(id);
+    return !!plant?.edible && harvests.some((task) => concerns(task, plant));
+  };
   const row = (
     label: string,
     targetIds: string[],
-    flags: Partial<Pick<HarvestRow, 'isBed' | 'edible' | 'inSeason'>>,
+    flags: Partial<Pick<HarvestRow, 'varieties' | 'isBed' | 'edible' | 'inSeason'>>,
   ): HarvestRow => {
     const entries = entriesOf(plan.harvestLogs, targetIds);
     return {
       key: targetIds[0] ?? label,
       label,
+      varieties: '',
       targetIds,
       targetId: entries[0]?.targetId ?? targetIds[0] ?? '',
       isBed: false,
@@ -120,10 +119,12 @@ export function harvestGroups(
       .flatMap((targetIds) => {
         const plant = plan.plantById.get(targetIds[0] ?? '');
         if (!plant) return [];
+        const varieties = new Set(targetIds.map((id) => plan.plantById.get(id)?.variety ?? ''));
         return [
           row(plantLabel(plant, lang), targetIds, {
+            varieties: [...varieties].filter(Boolean).sort().join(', '),
             edible: plant.edible,
-            inSeason: plant.edible && ripe.has(plant.speciesKey),
+            inSeason: targetIds.some(isRipe),
           }),
         ];
       })
@@ -135,9 +136,9 @@ export function harvestGroups(
   };
 
   const groups: HarvestGroup[] = plan.beds
-    .filter((bed) => (bedId ? bed.id === bedId : bed.plantIds.length || bed.id in plan.harvestLogs))
+    .filter((bed) => (area ? bed.id === area : bed.plantIds.length || bed.id in plan.harvestLogs))
     .map((bed) => ({
-      bedId: bed.id,
+      area: bed.id,
       title: bedLabel(bed, lang),
       gone: false,
       rows: [
@@ -145,19 +146,20 @@ export function harvestGroups(
         row('', [bed.id], { isBed: true, edible: true }),
       ],
     }));
-  if (bedId) return groups;
-
-  const loose = plan.plants.filter((p) => !p.bedId).map((p) => p.id);
-  if (loose.length) {
-    groups.push({ bedId: null, title: null, gone: false, rows: plantRows(loose) });
-  }
+  const outside = (which: Area, isMember: (plant: Plant) => boolean) => {
+    const ids = plan.plants.filter((plant) => !plant.bedId && isMember(plant)).map(({ id }) => id);
+    if (ids.length) groups.push({ area: which, title: null, gone: false, rows: plantRows(ids) });
+  };
+  if (!area || area === ORCHARD) outside(ORCHARD, (plant) => plant.inOrchard);
+  if (area) return groups;
+  outside(null, (plant) => !plant.inOrchard);
   // A harvest history outlives its plant; the desktop keeps showing it, so do we.
   const gone = Object.entries(plan.harvestLogs).filter(
     ([id]) => !plan.plantById.has(id) && !plan.bedById.has(id),
   );
   if (gone.length) {
     groups.push({
-      bedId: null,
+      area: null,
       title: null,
       gone: true,
       rows: gone.map(([id, raw]) =>

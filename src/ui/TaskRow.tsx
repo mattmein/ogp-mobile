@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import type { Area } from '../core/areas';
 import { strictIsoDate } from '../core/plan';
 import type { Lang, OwnTask, PlanModel } from '../core/types';
 import { formatDate, type T } from '../i18n';
@@ -8,6 +9,8 @@ import { ownTaskAbout, type Ticks, tickText } from './tasks';
 /** A line that can be ticked off. A tap beside the box leads to `onOpen`. */
 export function TaskRow(props: {
   id: string;
+  /** False: there is nothing to do, it is only to be seen. */
+  canTick?: boolean;
   /** What is done when it is ticked, for somebody who hears the list. */
   name: string;
   title: string;
@@ -28,17 +31,19 @@ export function TaskRow(props: {
   const isDone = status === 'done';
   return (
     <li class={`task ${isDone || status === 'snoozed' ? status : ''}`}>
-      <button
-        type="button"
-        role="checkbox"
-        class="tick"
-        aria-checked={isDone}
-        aria-label={t('tickOff', { name: props.name })}
-        disabled={!ticks.set}
-        onClick={() => ticks.set?.(id, !isDone)}
-      >
-        <span>{isDone && <UiIcon name="check" size={18} />}</span>
-      </button>
+      {props.canTick !== false && (
+        <button
+          type="button"
+          role="checkbox"
+          class="tick"
+          aria-checked={isDone}
+          aria-label={t('tickOff', { name: props.name })}
+          disabled={!ticks.set}
+          onClick={() => ticks.set?.(id, !isDone)}
+        >
+          <span>{isDone && <UiIcon name="check" size={18} />}</span>
+        </button>
+      )}
       <button type="button" class="row" title={props.hint} disabled={!onOpen} onClick={() => onOpen?.()}>
         {props.badge}
         <span class="row-main">
@@ -55,16 +60,16 @@ export function TaskRow(props: {
 export function OwnTaskRow(props: {
   plan: PlanModel;
   task: OwnTask;
-  /** The bed that is shown anyway. */
-  bedId: string | null;
+  /** What is shown anyway. */
+  area: Area;
   ticks: Ticks;
   lang: Lang;
   t: T;
   onOpen: (task: OwnTask) => void;
 }) {
-  const { plan, task, bedId, ticks, lang, t } = props;
+  const { plan, task, area, ticks, lang, t } = props;
   const date = strictIsoDate(task.date);
-  const about = ownTaskAbout(plan, task, lang, bedId);
+  const about = ownTaskAbout(plan, task, lang, area);
   const title = task.title || t('ownTask');
   return (
     <TaskRow

@@ -1,9 +1,10 @@
 /** The time axis and the bars of the year view, computed without any UI. */
-import { ACTIVITY_KINDS } from '../core/calendar';
+import { type Area, isIn } from '../core/areas';
+import { ACTIVITY_KINDS, concerns, untilRemoved } from '../core/calendar';
 import { addDays, isoYear, parseFrost } from '../core/dates';
+import { plantsLabel, speciesLabel } from '../core/names';
 import { isDict, strictIsoDate } from '../core/plan';
-import type { ActivityKind, IsoDate, Lang, PlanModel, Task, WorkKind } from '../core/types';
-import { calendarRow } from './rows';
+import type { ActivityKind, IsoDate, Lang, Plant, PlanModel, Task, WorkKind } from '../core/types';
 
 export interface Month {
   year: number;
@@ -80,7 +81,7 @@ export interface Bar {
   lane: number;
 }
 export interface BarRow {
-  speciesKey: string;
+  key: string;
   label: string;
   tasks: Task[];
   bars: Bar[];
@@ -90,40 +91,73 @@ export interface BarRow {
 /** A bar is never drawn shorter than its icon, which is this much of a month on a phone. */
 const SHORTEST = 0.65;
 
-/**
- * One row per species, by name, as on the desktop. Its bars are not cut at New Year, and bars that
- * would cover each other get a lane of their own: one per kind, so that every year looks the same.
- */
-export function barRows(plan: PlanModel, tasks: Task[], lang: Lang): BarRow[] {
-  const bySpecies = new Map<string, Task[]>();
-  for (const task of tasks) {
-    const own = bySpecies.get(task.speciesKey);
-    if (own) own.push(task);
-    else bySpecies.set(task.speciesKey, [task]);
-  }
-  return [...bySpecies]
-    .map(([speciesKey, own]): BarRow => {
-      const lanes: Bar[][] = [];
-      const reach = (bar: Bar) => Math.max(bar.length, SHORTEST) / 2;
-      const meets = (a: Bar, b: Bar) => Math.abs(a.middle - b.middle) < reach(a) + reach(b);
-      const bars = ACTIVITY_KINDS.flatMap((kind) => {
-        const same = own
-          .filter((task) => task.kind === kind)
-          .map(({ id, start, end }): Bar => {
-            const from = positionOf(start);
-            const length = positionOf(addDays(end, 1)) - from;
-            return { id, kind, middle: from + length / 2, length, lane: 0 };
-          });
-        const free = lanes.findIndex((lane) => !lane.some((a) => same.some((b) => meets(a, b))));
-        const lane = free < 0 ? lanes.length : free;
-        lanes[lane] = [...(lanes[lane] ?? []), ...same];
-        return same.map((bar) => ({ ...bar, lane }));
+/** Bars that would cover each other get a lane of their own: one per kind, so that every year looks the same. */
+function inLanes(tasks: Task[]): Pick<BarRow, 'bars' | 'lanes'> {
+  const lanes: Bar[][] = [];
+  const reach = (bar: Bar) => Math.max(bar.length, SHORTEST) / 2;
+  const meets = (a: Bar, b: Bar) => Math.abs(a.middle - b.middle) < reach(a) + reach(b);
+  const bars = ACTIVITY_KINDS.flatMap((kind) => {
+    const same = tasks
+      .filter((task) => task.kind === kind)
+      .map(({ id, start, end }): Bar => {
+        const from = positionOf(start);
+        const length = positionOf(addDays(end, 1)) - from;
+        return { id, kind, middle: from + length / 2, length, lane: 0 };
       });
-      const named = own.find((task) => !task.bedId) ?? own[0];
-      const label = named ? calendarRow(plan, named, lang, null).label : speciesKey;
-      return { speciesKey, label, tasks: own, bars, lanes: lanes.length };
+    const free = lanes.findIndex((lane) => !lane.some((a) => same.some((b) => meets(a, b))));
+    const lane = free < 0 ? lanes.length : free;
+    lanes[lane] = [...(lanes[lane] ?? []), ...same];
+    return same.map((bar) => ({ ...bar, lane }));
+  });
+  return { bars, lanes: lanes.length };
+}
+
+function groupBy<V>(values: V[], keyOf: (value: V) => string): Map<string, V[]> {
+  const groups = new Map<string, V[]>();
+  for (const value of values) {
+    const own = groups.get(keyOf(value));
+    if (own) own.push(value);
+    else groups.set(keyOf(value), [value]);
+  }
+  return groups;
+}
+
+/** The day the last of these plants goes; null while one stays. */
+function lastRemoval(plants: Plant[]): IsoDate | null {
+  const days = plants.flatMap(({ removed }) => removed ?? []);
+  return days.length === plants.length ? (days.sort().at(-1) ?? null) : null;
+}
+
+/**
+ * Desktop: _chart_rows. One row per species, by name; several where its plants bloom or ripen at
+ * times of their own. The bars are not cut at New Year.
+ */
+export function barRows(plan: PlanModel, tasks: Task[], lang: Lang, area: Area = null): BarRow[] {
+  const plantsOf = groupBy(
+    plan.plants.filter((plant) => plant.calendar && isIn(area, plant)),
+    (plant) => plant.speciesKey,
+  );
+  return [...groupBy(tasks, (task) => task.speciesKey)]
+    .flatMap(([speciesKey, own]): BarRow[] => {
+      const alike = groupBy(plantsOf.get(speciesKey) ?? [], ({ bloom, harvest }) => JSON.stringify([bloom, harvest]));
+      if (alike.size < 2) {
+        const [plant] = plantsOf.get(speciesKey) ?? [];
+        const label = plant ? speciesLabel(plant, lang) : (own[0]?.name ?? speciesKey);
+        return [{ key: speciesKey, label, tasks: own, ...inLanes(own) }];
+      }
+      return [...alike].flatMap(([times, [first, ...more]]) => {
+        if (!first) return [];
+        const removed = lastRemoval([first, ...more]);
+        const theirs = own.flatMap((task) => {
+          if (task.bedId) return [task];
+          if (!concerns(task, first)) return [];
+          return (task.period ? untilRemoved(task, removed) : task) ?? [];
+        });
+        const label = plantsLabel([first, ...more], lang);
+        return theirs.length ? [{ key: `${speciesKey} ${times}`, label, tasks: theirs, ...inLanes(theirs) }] : [];
+      });
     })
-    .sort((a, b) => a.label.localeCompare(b.label, lang));
+    .sort((a, b) => a.label.localeCompare(b.label, lang, { numeric: true }));
 }
 
 /** The frost dates of the plan as they fall in one of these years. */

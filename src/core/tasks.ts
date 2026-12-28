@@ -1,5 +1,6 @@
 /** The gardener's own tasks, and what is done (desktop: models/task, services/task_status). */
-import { tasksBetween } from './calendar';
+import { type Area, isIn } from './areas';
+import { concerns, tasksBetween } from './calendar';
 import { addDays } from './dates';
 import { jObject, type JNode, type JObject } from './lossless';
 import { isDict } from './plan';
@@ -40,10 +41,10 @@ const taskFields = (task: OwnTask): Fields => ({
 });
 
 /** By date; those without one last. */
-export const ownTasksOf = (plan: PlanModel, bedId: string | null = null): OwnTask[] =>
+export const ownTasksOf = (plan: PlanModel, area: Area = null): OwnTask[] =>
   Object.entries(plan.manualTasks)
     .flatMap(([id, raw]) => (isDict(raw) ? [{ ...readTask(raw), id }] : []))
-    .filter((task) => !bedId || task.bedId === bedId)
+    .filter((task) => !area || task.bedId === area)
     .sort((a, b) => Number(!a.date) - Number(!b.date) || compare(a.date, b.date));
 
 /** Desktop: AddManualTaskCommand, EditManualTaskCommand, DeleteManualTaskCommand. */
@@ -167,18 +168,14 @@ const isDay = (day: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(day);
 const LATE_DAYS = 14;
 
 /** Work from the calendar whose time ran out within the last two weeks, done or not. */
-export function lateTasks(plan: PlanModel, today: IsoDate, bedId: string | null = null): Task[] {
-  // The desktop drops the calendar of a species when its last plant is gone.
+export function lateTasks(plan: PlanModel, today: IsoDate, area: Area = null): Task[] {
+  // The desktop drops a date when the last plant it is about is gone.
   const isThere = (task: Task) =>
     task.source === 'succession' ||
     plan.plants.some(
-      (plant) =>
-        plant.speciesKey === task.speciesKey &&
-        plant.calendar &&
-        (!bedId || plant.bedId === bedId) &&
-        (!plant.removed || today < plant.removed),
+      (plant) => concerns(task, plant) && isIn(area, plant) && (!plant.removed || today < plant.removed),
     );
-  return tasksBetween(plan, addDays(today, -LATE_DAYS), addDays(today, -1), bedId).filter(
+  return tasksBetween(plan, addDays(today, -LATE_DAYS), addDays(today, -1), area).filter(
     (task) => task.end < today && isThere(task),
   );
 }

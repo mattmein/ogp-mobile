@@ -13,6 +13,7 @@ import {
   Quaternion,
   Vector3,
 } from 'three';
+import { type Area, isIn } from '../core/areas';
 import { type Bounds, boundsOf, type Drawable, type Point } from '../core/geometry';
 import { ownFill, type Paint } from '../core/colors';
 import { rawsOf } from '../core/plan';
@@ -416,8 +417,8 @@ export interface PlantOptions {
   day: IsoDate;
   highlights: Map<string, ActivityKind[]>;
   absent: ReadonlySet<string>;
-  /** Only the plants of this bed: a tree in front of it would be in the way. */
-  focusBedId: string | null;
+  /** Only the plants in it: a tree in front of a bed would be in the way. */
+  area: Area;
   colorOf(kind: ActivityKind): Color;
 }
 
@@ -446,7 +447,7 @@ export function spotsOf(plan: PlanModel, shapes: Drawable[], day: IsoDate): Map<
 const stepped = (value: number, base: number) => base ** Math.round(Math.log(value) / Math.log(base));
 
 export function buildPlants(plan: PlanModel, spots: Map<string, Spot>, options: PlantOptions): PlantLayer {
-  const { day, highlights, absent, focusBedId, colorOf } = options;
+  const { day, highlights, absent, area, colorOf } = options;
   const out = layer();
   const raws = rawsOf(plan);
   const shown = new Set<string>();
@@ -456,7 +457,7 @@ export function buildPlants(plan: PlanModel, spots: Map<string, Spot>, options: 
   [...spots].forEach(([id, spot], index) => {
     const plant = plan.plantById.get(id);
     const raw = raws.get(id);
-    if (!plant || !raw || (focusBedId && plant.bedId !== focusBedId)) return;
+    if (!plant || !raw || !isIn(area, plant)) return;
     const [work] = highlights.get(id) ?? [];
     if (work) {
       // A coloured plate under the plant, seen from every side.

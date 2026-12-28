@@ -12,7 +12,7 @@ npm test            # vitest
 npm run build       # tsc + vite, writes dist/ and dist/sw.js
 npm run e2e         # Playwright against the built app (build first)
 node tools/icons.mjs                      # PNG icons from public/icon.svg
-python tools/desktop_golden.py <desktop>  # test fixtures from the real desktop code
+python tools/desktop_golden.py <desktop>  # test fixtures from the real desktop code (with its ADR-093)
 python tools/plant_looks.py <desktop>     # plant table of the 3D view, and its fixtures
 ```
 

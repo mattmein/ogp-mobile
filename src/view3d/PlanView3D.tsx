@@ -1,7 +1,8 @@
 /** The plan as a small model. Takes the same props as the flat view and is loaded on demand. */
 import { Color } from 'three';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { boundsOf, boundsOfBed, drawables } from '../core/geometry';
+import { isIn } from '../core/areas';
+import { boundsOf, boundsOfArea, drawables } from '../core/geometry';
 import { rawsOf } from '../core/plan';
 import type { ActivityKind, IsoDate } from '../core/types';
 import { translator } from '../i18n';
@@ -11,7 +12,7 @@ import { heightOf } from './heights';
 import { type Hit, Stage } from './stage';
 
 export default function PlanView3D(props: PlanViewProps & { day: IsoDate }) {
-  const { plan, lang, focusBedId, highlights, absent, selectedId, onSelect, day } = props;
+  const { plan, lang, area, highlights, absent, selectedId, onSelect, day } = props;
   const t = translator(lang);
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<Stage | null>(null);
@@ -52,18 +53,19 @@ export default function PlanView3D(props: PlanViewProps & { day: IsoDate }) {
     const style = canvas.current && getComputedStyle(canvas.current);
     const colorOf = (kind: ActivityKind) => new Color(style?.getPropertyValue(`--act-${kind}`).trim() || '#a3cf9b');
     // Beside one open bed the other plants are not drawn, so they need no room either.
-    const inView = new Map([...spots].filter(([id]) => !focusBedId || plan.plantById.get(id)?.bedId === focusBedId));
-    stage.current?.setPlants(buildPlants(plan, spots, { day, highlights, absent, focusBedId, colorOf }), inView);
-  }, [plan, spots, day, highlights, absent, focusBedId]);
+    const isShown = (id: string) => isIn(area, plan.plantById.get(id));
+    const inView = new Map([...spots].filter(([id]) => isShown(id)));
+    stage.current?.setPlants(buildPlants(plan, spots, { day, highlights, absent, area, colorOf }), inView);
+  }, [plan, spots, day, highlights, absent, area]);
 
-  const target = (focusBedId && boundsOfBed(shapes, plan, focusBedId)) || boundsOf(shapes) || sheet;
+  const target = (area && boundsOfArea(shapes, plan, area)) || boundsOf(shapes) || sheet;
   const lastFocus = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     const isFirst = lastFocus.current === undefined;
-    if (lastFocus.current === focusBedId) stage.current?.refit(target);
+    if (lastFocus.current === area) stage.current?.refit(target);
     else stage.current?.fit(target, !isFirst);
-    lastFocus.current = focusBedId;
-  }, [focusBedId, Object.values(target).join()]);
+    lastFocus.current = area;
+  }, [area, Object.values(target).join()]);
 
   useEffect(() => {
     const spot = spots.get(selectedId ?? '');
