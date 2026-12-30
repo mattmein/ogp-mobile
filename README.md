@@ -39,8 +39,11 @@ auf den Startbildschirm legen und funktioniert auch ohne Netz; Einträge werden 
 3. *Aus Google Drive öffnen*, anmelden, Plan wählen. Die App sieht nur Dateien, die hier
    ausgewählt wurden, nicht den Rest der Ablage.
 
-Die Anmeldung gilt etwa eine Stunde und endet auch, wenn die App ganz geschlossen wird. Danach genügt
-ein Tipp auf die Statuszeile. Einträge warten so lange auf dem Gerät. Safari löscht aber die Daten von
+Google gibt den Zugriff nur für etwa eine Stunde. Danach erneuert ihn die App von selbst, sobald du sie öffnest
+oder etwas einträgst; dabei lädt sie einmal kurz neu. Steht oben trotzdem *Anmelden zum Abgleichen*, hat Google
+dich im Browser abgemeldet oder ist gerade nicht erreichbar: Dann genügt ein Tipp darauf. Einträge warten so
+lange auf dem Gerät. Auf einem fremden oder geteilten Gerät danach auf der Startseite *Von Google abmelden*
+wählen. Safari löscht aber die Daten von
 Seiten, die sieben Tage nicht benutzt wurden: Lege die App deshalb auf den Startbildschirm und achte
 darauf, dass oben *Gespeichert* steht. Steht dort *nicht gegengeprüft*, konnte die App noch nicht
 nachsehen, ob gleichzeitig jemand anderes gespeichert hat. Sie holt das beim nächsten Abgleich nach.
@@ -96,6 +99,8 @@ Konten und steht noch aus:
   gleichzeitiges Speichern erkannt wird),
 - Fotos beim echten Google Drive: ob die App nach der Wahl des Ordners wirklich hineinschreiben darf,
 - die Kamera und die Fotoauswahl auf echten Geräten,
+- ob sich der Zugriff auf Google in der App auf dem Startbildschirm eines iPhones von selbst erneuert (sonst bleibt
+  der Tipp auf *Anmelden zum Abgleichen*),
 - Bedienung und Tastatur auf einem echten iPhone, iPad und Android-Gerät,
 - wie flüssig die 3D-Ansicht auf echten Geräten läuft.
 

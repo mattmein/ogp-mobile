@@ -14,20 +14,42 @@ const bodyOf = (request: Request) =>
     ? new Uint8Array(request.postDataBuffer() ?? [])
     : (request.postData() ?? undefined);
 
+export interface FakeGoogle {
+  /** Whether the browser is signed in at Google, so that it can answer without a question. */
+  isSignedIn: boolean;
+  /** Whether its servers can be reached from where the phone is. */
+  isThere: boolean;
+  /** What the app has asked on its ways to Google. */
+  asked: Record<string, string>[];
+}
+
 export async function playGoogle(
   context: BrowserContext,
   /** `folder`: what is picked when the app asks for a folder. */
   { drive, user, picks, folder }: { drive: FakeDrive; user: string; picks: FakeFile; folder?: FakeFile },
-): Promise<void> {
+): Promise<FakeGoogle> {
+  const google: FakeGoogle = { isSignedIn: true, isThere: true, asked: [] };
+  await context.route('https://accounts.google.com/generate_204', (route) =>
+    google.isThere ? route.fulfill({ status: 204 }) : route.abort(),
+  );
   await context.route('https://accounts.google.com/o/oauth2/v2/auth?*', (route) => {
     const asked = new URL(route.request().url()).searchParams;
-    const answer = new URLSearchParams({
-      access_token: `token-${user}`,
-      token_type: 'Bearer',
-      expires_in: '3599',
-      scope: asked.get('scope') ?? '',
-      state: asked.get('state') ?? '',
-    });
+    google.asked.push(Object.fromEntries(asked));
+    const state = asked.get('state') ?? '';
+    const isRefused = asked.get('prompt') === 'none' && !google.isSignedIn;
+    if (!isRefused) google.isSignedIn = true;
+    const answer = new URLSearchParams(
+      // As Google has answered in December 2026.
+      isRefused
+        ? { state, error_subtype: 'access_denied', error: 'interaction_required' }
+        : {
+            access_token: `token-${user}`,
+            token_type: 'Bearer',
+            expires_in: '3599',
+            scope: asked.get('scope') ?? '',
+            state,
+          },
+    );
     const back = JSON.stringify(`${asked.get('redirect_uri')}#${answer}`);
     return route.fulfill({
       contentType: 'text/html',
@@ -83,4 +105,5 @@ export async function playGoogle(
       body: Buffer.from(await response.arrayBuffer()),
     });
   });
+  return google;
 }

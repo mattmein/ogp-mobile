@@ -1,9 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
+  canRenew,
   cloudConfigured,
   currentToken,
   finishSignIn,
   forgetToken,
+  isGoogleThere,
+  isSignedIn,
+  rememberEmail,
+  signOut,
   startSignIn,
 } from '../cloud/auth';
 import { DriveClient, DriveError } from '../cloud/drive';
@@ -17,8 +22,10 @@ import { recall, remember } from '../store/settings';
 import { errorKey } from './errors';
 import { DrivePicker, type DriveChoice } from './DrivePicker';
 import { UiIcon } from './icons';
-import { PlanScreen } from './PlanScreen';
+import { PlanScreen, type View } from './PlanScreen';
 import { StartScreen } from './StartScreen';
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** What to go on with after the way over Google's sign-in page. */
 const OPEN_DRIVE = 'open-drive';
@@ -27,9 +34,31 @@ const db = new PlanDb();
 const drive = new DriveClient(currentToken);
 
 /** Without a network the way to Google would end on the browser's error page. */
-function signIn(returnTo: string): void {
+function signIn(returnTo: string, view: View | null = null): void {
   if (!navigator.onLine) throw new DriveError('offline');
-  startSignIn({ returnTo });
+  startSignIn({ returnTo, view });
+}
+
+/** What a phone needs to ask Google, and what somebody would wait for a plan at the start. */
+const PATIENCE_MS = 4000;
+const PATIENCE_AT_START_MS = 1000;
+/** Google answers sooner. If not, the plan is there in the meantime. */
+const LEAVING_MS = 3000;
+
+/**
+ * Has the access to Google renewed without a question. True: the page is about to leave, and
+ * comes back within a moment. `isOver` is asked last, because the user may have begun something.
+ */
+async function renew(
+  returnTo: string,
+  patience: number,
+  view: () => View | null = () => null,
+  isOver = () => false,
+): Promise<boolean> {
+  if (!canRenew() || !(await isGoogleThere(patience))) return false;
+  if (isOver() || !canRenew() || document.visibilityState !== 'visible') return false;
+  startSignIn({ returnTo, view: view(), isSilent: true });
+  return true;
 }
 
 /** The share sheet where it takes files (iOS, Android), a download everywhere else. */
@@ -62,6 +91,8 @@ export function App() {
   const [choices, setChoices] = useState<DriveChoice[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  /** What the open plan shows at the moment; at its start what it begins with. */
+  const view = useRef<View | null>(null);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -91,9 +122,10 @@ export function App() {
     setSession(null);
     setPlans(await db.list());
   };
-  const openPlan = async (key: string) => {
+  const openPlan = async (key: string, from: View | null = null) => {
     const opened = await PlanSession.open(key, { db, drive });
     if (!opened) return showStart();
+    view.current = from;
     remember('last', key);
     // The back gesture leads to the list of plans, not out of the app.
     if (history.state?.plan !== key) history.pushState({ plan: key }, '');
@@ -147,7 +179,7 @@ export function App() {
   /** Shows Google's dialog for the folder of the photos; `isNew`: there is none to choose. */
   const chooseFolder = async (own: PlanSession, wanted: Wanted, isNew: boolean) => {
     const token = currentToken();
-    if (!token) return signIn(own.get().stored.key);
+    if (!token) return signIn(own.get().stored.key, view.current);
     const folder = isNew ? null : await pickFolder(token, lang, wanted);
     if (!folder && !isNew) return;
     const result = await own.useFolder(wanted, folder);
@@ -157,12 +189,18 @@ export function App() {
   useEffect(() => {
     const start = async () => {
       const answer = finishSignIn(location, history);
-      if (answer.status === 'error') setMessage(t(errorKey(answer.error)));
-      const returnTo = answer.status === 'none' ? null : answer.returnTo;
+      const { returnTo, view: shown } = answer.status === 'none' ? { returnTo: null, view: null } : answer;
+      if (answer.status === 'error' && !answer.isSilent) setMessage(t(errorKey(answer.error)));
+      if (answer.status === 'ok' && !answer.isSilent) {
+        // Without it everything works, only Google asks for the account again.
+        drive.accountEmail().then(rememberEmail, (error) => console.warn(error));
+      }
       const key = returnTo && returnTo !== OPEN_DRIVE ? returnTo : recall('last');
       if (key && returnTo !== OPEN_DRIVE) {
+        const isStale = answer.status === 'none' && key.startsWith('drive:');
+        if (isStale && (await renew(key, PATIENCE_AT_START_MS))) await pause(LEAVING_MS);
         // A plan that does not open must not stand in the way of the others.
-        await openPlan(key).catch((error) => {
+        await openPlan(key, shown as View | null).catch((error) => {
           fail(error);
           return showStart();
         });
@@ -203,7 +241,11 @@ export function App() {
           lang={lang}
           t={t}
           onBack={() => (history.state?.plan ? history.back() : void showStart().catch(fail))}
-          onSignIn={() => run(async () => signIn(session.get().stored.key))}
+          view={view}
+          onSignIn={() => run(async () => signIn(session.get().stored.key, view.current))}
+          onRenew={(isOver) =>
+            renew(session.get().stored.key, PATIENCE_MS, () => view.current, isOver).catch(console.error)
+          }
           onExport={() =>
             run(async () => {
               if (await handOver(session.get().stored.name, session.exportText())) {
@@ -219,7 +261,7 @@ export function App() {
           <StartScreen
             plans={plans}
             cloud={cloudConfigured()}
-            signedIn={currentToken() !== null}
+            signedIn={isSignedIn()}
             busy={busy}
             lang={lang}
             t={t}
@@ -261,7 +303,7 @@ export function App() {
             }}
             onSignOut={() =>
               run(async () => {
-                forgetToken();
+                signOut();
                 setPlans(await db.list());
               })
             }

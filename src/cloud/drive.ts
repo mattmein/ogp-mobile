@@ -55,6 +55,7 @@ export class DriveError extends Error {
 }
 
 const API = 'https://www.googleapis.com/drive/v3/files';
+const ABOUT = 'https://www.googleapis.com/drive/v3/about';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const FILE_FIELDS =
   'id,name,parents,headRevisionId,md5Checksum,modifiedTime,trashed,' +
@@ -130,6 +131,12 @@ export class DriveClient {
     private readonly fetchFn: typeof fetch = (input, init) => fetch(input, init),
     private readonly sleep: (ms: number) => Promise<void> = pause,
   ) {}
+
+  /** Whose Drive this is. Null when Google keeps it to itself. */
+  async accountEmail(): Promise<string | null> {
+    const about = await this.getJson(ABOUT, { fields: 'user(emailAddress)' });
+    return text(raw(about.user).emailAddress);
+  }
 
   /** The `.ogp` files this app may see: those picked in it before. Newest first. */
   async listPlans(): Promise<DriveFile[]> {

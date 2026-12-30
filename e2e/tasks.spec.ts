@@ -114,6 +114,27 @@ test('shows what is overdue, and what the computer knows', async ({ context }) =
   await expect(box(page, 'Tomate: Auspflanzen')).toBeChecked();
 });
 
+test('several ticks in a row are not interrupted when the sign-in has ended', async ({ context }) => {
+  const page = await openCalendar(context);
+  let renewals = 0;
+  page.on('request', (request) => {
+    if (request.url().includes('prompt=none')) renewals++;
+  });
+  await page.clock.setFixedTime(new Date('2027-05-10T14:00:00+02:00'));
+  const boxes = page.getByRole('checkbox', { checked: false });
+  const before = await boxes.count();
+  for (let n = 1; n <= 3; n++) {
+    await boxes.first().click();
+    await expect(boxes).toHaveCount(before - n);
+    await page.waitForTimeout(500);
+  }
+  expect(renewals).toBe(0);
+  await expect(page.locator('.status')).toHaveText('Gespeichert');
+  expect(renewals).toBe(1);
+  expect(Object.keys(cloud().task_states)).toHaveLength(3);
+  await expect(page.getByRole('heading', { name: 'Mai 2027' })).toBeVisible();
+});
+
 test('offers to tick off again what the desktop has overwritten', async ({ context }) => {
   const page = await openCalendar(context);
   await box(page, 'Tomate: Auspflanzen').click();
