@@ -18,6 +18,8 @@ Kleine Web-App für Handy und Tablet, die Pläne von
   Der Schalter *2D | 3D* zeigt ihn als schlichtes Modell: mit einem Finger drehen, mit zwei Fingern
   zoomen und verschieben. Blüte, Früchte und Herbstlaub richten sich nach dem Monat.
   In ein Gewächshaus sieht und tippt man hinein. Farben, die du am Computer vergibst, gelten auch hier.
+  Der Knopf *Kino* zeigt den Garten feiner: verzweigte Bäume mit einzelnen Blättern, Gras und warmes
+  Licht. Dort fehlen die farbigen Markierungen, und es braucht mehr Rechenleistung.
 - **Details:** Eine Pflanze antippen, dann *Details*: Termine, Ernte, Sorte, Pflanzdatum, Notizen, Standort,
   Pflege, Aussaat und Wuchs auf einer eigenen Seite, so wie sie am Computer eingetragen sind.
 - **Ernte:** Erträge für Pflanzen, Bäume und Beete eintragen. Sie stehen danach im Plan und
@@ -97,7 +99,7 @@ Konten und steht noch aus:
 - Fotos beim echten Google Drive: ob die App nach der Wahl des Ordners wirklich hineinschreiben darf,
 - die Kamera und die Fotoauswahl auf echten Geräten,
 - Bedienung und Tastatur auf einem echten iPhone, iPad und Android-Gerät,
-- wie flüssig die 3D-Ansicht auf echten Geräten läuft.
+- wie flüssig die 3D-Ansicht auf echten Geräten läuft, vor allem mit *Kino*.
 
 Bitte zuerst mit einer **Kopie** des Plans ausprobieren.
 

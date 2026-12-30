@@ -15,10 +15,11 @@ const to3D = async (page: Page) => {
   await page.getByRole('button', { name: 'Plan in 3D' }).click();
   await expect(canvas(page)).toBeVisible();
 };
-const tapMiddle = async (page: Page) => {
+/** `below`: how far below the middle, as a share of the height. */
+const tapMiddle = async (page: Page, below = 0) => {
   const box = await canvas(page).boundingBox();
   if (!box) throw new Error('no canvas');
-  await canvas(page).tap({ position: { x: box.width / 2, y: box.height / 2 } });
+  await canvas(page).tap({ position: { x: box.width / 2, y: box.height * (0.5 + below) } });
 };
 /** Lets the view come to rest, then compares what is on the screen. */
 const picture = async (page: Page) => {
@@ -100,10 +101,9 @@ test('looks and taps through the glass of a greenhouse', async ({ page }) => {
   await expect(page.locator('.info')).toContainText('Hochbeet 1');
 });
 
-test('stands still when nobody touches it', async ({ page }) => {
-  await to3D(page);
-  await page.waitForTimeout(1500);
-  const frames = await page.evaluate(async () => {
+/** How often the page asks to draw within a moment. */
+const framesOf = (page: Page) =>
+  page.evaluate(async () => {
     let count = 0;
     const real = window.requestAnimationFrame;
     window.requestAnimationFrame = (callback) => {
@@ -114,7 +114,11 @@ test('stands still when nobody touches it', async ({ page }) => {
     window.requestAnimationFrame = real;
     return count;
   });
-  expect(frames).toBe(0);
+
+test('stands still when nobody touches it', async ({ page }) => {
+  await to3D(page);
+  await page.waitForTimeout(1500);
+  expect(await framesOf(page)).toBe(0);
 });
 
 test('works without a network', async ({ page, context, browserName }) => {
@@ -143,4 +147,67 @@ test('takes over colours given on the desktop, also in 2D', async ({ page }) => 
   const fills = () => page.locator('.map .pv-house').evaluateAll((all) => [...new Set(all.map((el) => getComputedStyle(el).fill))]);
   await expect.poll(fills).toEqual(expect.arrayContaining(['rgb(61, 107, 140)', 'rgb(68, 84, 106)']));
   expect(await fills()).toHaveLength(3); // and the app's own for all the others
+});
+
+const cinema = (page: Page) => page.getByRole('button', { name: 'Kino', exact: true });
+const grown = (page: Page) => expect(page.locator('.pv')).toHaveAttribute('aria-busy', 'false', { timeout: 20_000 });
+
+test('grows a finer garden on request and remembers that', async ({ page }) => {
+  await to3D(page);
+  await expect(cinema(page)).toHaveAttribute('aria-pressed', 'false');
+  const plain = await picture(page);
+  await cinema(page).tap();
+  await expect(cinema(page)).toHaveAttribute('aria-pressed', 'true');
+  await grown(page);
+  const july = await picture(page);
+  expect(july).not.toBe(plain);
+  await page.getByRole('button', { name: /^Januar 2027/ }).click();
+  await grown(page);
+  expect(await picture(page)).not.toBe(july);
+
+  await page.reload();
+  await expect(cinema(page)).toHaveAttribute('aria-pressed', 'true');
+  await grown(page);
+  await cinema(page).tap();
+  await expect(cinema(page)).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('answers a finger and comes to rest in the cinema view, too', async ({ page }) => {
+  await to3D(page);
+  await cinema(page).tap();
+  await grown(page);
+  await page.getByRole('button', { name: 'Ganzer Garten' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Hochbeet 1/ }).click();
+  await grown(page);
+  await page.waitForTimeout(700);
+  await tapMiddle(page, 0.06); // one looks at it from lower down, so the bed is there
+  await expect(page.locator('.info')).toContainText('Hochbeet 1');
+  await grown(page);
+  await expect.poll(() => framesOf(page), { timeout: 15_000 }).toBe(0);
+});
+
+test.describe('on a sharp screen', () => {
+  test.use({ deviceScaleFactor: 2 });
+
+  test('leaves something out where the cinema view is too slow', async ({ page }) => {
+    await to3D(page);
+    await cinema(page).tap();
+    await grown(page);
+    const sharpness = () => canvas(page).evaluate((el) => (el as HTMLCanvasElement).width / el.clientWidth);
+    await page.evaluate(() => {
+      const real = window.requestAnimationFrame;
+      window.requestAnimationFrame = (callback) => real.call(window, () => setTimeout(() => callback(performance.now()), 80));
+    });
+    const box = await canvas(page).boundingBox();
+    if (!box) throw new Error('no canvas');
+    await page.mouse.move(box.x + 60, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect(async () => {
+      await page.mouse.move(box.x + 60 + Math.random() * 90, box.y + box.height / 2, { steps: 4 });
+      expect(await sharpness()).toBeCloseTo(1.25, 1);
+    }).toPass({ timeout: 25_000 });
+    await page.mouse.up();
+    await cinema(page).tap(); // the plain view is as sharp as ever
+    await expect.poll(sharpness).toBeCloseTo(2, 1);
+  });
 });

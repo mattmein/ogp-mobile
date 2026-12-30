@@ -1,13 +1,16 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { type BufferGeometry, Color, InstancedMesh, Matrix4, type Mesh, type MeshLambertMaterial, Raycaster, Vector3 } from 'three';
+import {
+  type BufferGeometry, Color, DoubleSide, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, type MeshLambertMaterial, Object3D, Raycaster, Vector3,
+} from 'three';
 import { describe, expect, it } from 'vitest';
 import { drawables } from '../src/core/geometry';
 import { parsePlan } from '../src/core/plan';
 import data from '../src/data/looks.json';
-import { buildGround, buildPlants, type Layer, levelsOf, spotsOf } from '../src/view3d/garden';
+import { buildGround, buildPlants, growPlants, type Layer, levelsOf, Nursery, spotsOf } from '../src/view3d/garden';
 import type { Look } from '../src/view3d/looks';
-import { clip } from '../src/view3d/mesh';
-import { buildPlant, FORM_NAMES } from '../src/view3d/plants';
+import { clip, Mesh as Model } from '../src/view3d/mesh';
+import { buildPlant, foliageOf, FORM_NAMES } from '../src/view3d/plants';
+import { CINEMA, PLAIN } from '../src/view3d/style';
 
 const looks = { ...data.species, ...data.groups } as unknown as Record<string, Look>;
 const SEASONS = {
@@ -28,7 +31,7 @@ const pointsOf = (geometry: BufferGeometry) => {
 const trianglesOf = (layer: Layer) =>
   layer.group.children.reduce((sum, child) => {
     const count = child instanceof InstancedMesh ? child.count : 1;
-    return sum + (pointsOf((child as Mesh).geometry).length / 3) * count;
+    return sum + ((child as Mesh).geometry.getAttribute('position').count / 3) * count;
   }, 0);
 
 describe('plant forms', () => {
@@ -161,5 +164,99 @@ describe('clip', () => {
     const xs = clip(square, (p) => p.x - 1).map((p) => p.x);
     expect([Math.min(...xs), Math.max(...xs)]).toEqual([1, 4]);
     expect(clip(square, (p) => p.x - 9)).toEqual([]);
+  });
+});
+
+describe('the cinema view', () => {
+  const [full, ...lesser] = CINEMA;
+  const day = '2027-07-15';
+  const options = { day, highlights: new Map(), absent: new Set<string>(), area: null, colorOf: () => new Color('#ffffff'), style: full };
+  const idsOf = (layer: Layer) =>
+    layer.group.children.flatMap((child) => (child instanceof InstancedMesh ? Array.from({ length: child.count }, (_, i) => layer.idAt(child, i)) : []));
+
+  it.each(Object.keys(looks))('grows %s sound and in its measure', (stem) => {
+    const look = looks[stem];
+    if (!look) throw new Error(stem);
+    for (const [name, season] of Object.entries(SEASONS)) {
+      for (const [h, radius] of [[2, 25], [2.4, 250]] as const) {
+        const mesh = buildPlant(look, season, h, 0, foliageOf(look, radius));
+        const geometry = mesh.geometry();
+        const { array, count } = geometry.getAttribute('position');
+        expect(array.every(Number.isFinite), name).toBe(true);
+        expect(geometry.getAttribute('normal').count, name).toBe(count);
+        const { reach, top } = mesh.size();
+        expect(reach, name).toBeLessThan(1.21);
+        expect(top / h, name).toBeLessThan(1.06);
+        if (name !== 'summer' || ['grass', 'cup', 'pads'].includes(look.form)) continue;
+        expect(reach).toBeGreaterThan(0.79);
+        expect(top / h).toBeGreaterThan(0.94);
+      }
+    }
+  });
+
+  it.each(PLANS)('shows all of %s, and a phone can draw it', (name) => {
+    const { plan, shapes } = open(name);
+    const spots = spotsOf(plan, shapes, day);
+    const sizes = CINEMA.map((style) => {
+      const layer = buildPlants(plan, spots, { ...options, style });
+      expect(new Set(idsOf(layer))).toEqual(new Set(spots.keys()));
+      return trianglesOf(layer) + trianglesOf(buildGround(plan, shapes, day, style));
+    });
+    expect(sizes[0]).toBeLessThan(800_000);
+    // Each step down on a slow device leaves something out, never adds to it.
+    for (const [i] of lesser.entries()) expect(sizes[i + 1]).toBeLessThanOrEqual(sizes[i] ?? 0);
+  });
+
+  it('marks nothing, and takes the models of the last month over', () => {
+    const { plan, shapes } = open('family-garden.de.ogp');
+    const spots = spotsOf(plan, shapes, day);
+    const nursery = new Nursery();
+    const highlights = new Map([...spots.keys()].map((id) => [id, ['harvest' as const]]));
+    const july = buildPlants(plan, spots, { ...options, highlights, nursery });
+    expect(idsOf(july)).not.toContain(null);
+    const again = buildPlants(plan, spots, { ...options, nursery });
+    const shapesOf = (layer: Layer) => new Set(layer.group.children.map((child) => (child as Mesh).geometry));
+    expect(shapesOf(again)).toEqual(shapesOf(july));
+  });
+
+  it('can be given up while it grows', () => {
+    const { plan, shapes } = open('family-garden.de.ogp');
+    const steps = growPlants(plan, spotsOf(plan, shapes, day), options);
+    expect(steps.next().done).toBe(false);
+    steps.return(null as never);
+    expect(steps.next().done).toBe(true);
+  });
+
+  it('lets a finger meet a tree between its leaves, as in the plain view', () => {
+    const { plan, shapes } = open('family-garden.de.ogp');
+    const spots = spotsOf(plan, shapes, day);
+    const trees = [...spots].filter(([, spot]) => spot.radius > 90 && spot.height > 200);
+    expect(trees.length).toBeGreaterThan(2);
+    const [plain, fine] = [PLAIN, full].map((style) => {
+      const layer = buildPlants(plan, spots, { ...options, style });
+      layer.group.updateMatrixWorld(true);
+      return trees.map(([id, { x, y, z, height, radius }]) =>
+        Array.from({ length: 20 }, (_, i) => {
+          const at = new Vector3(x + radius * 0.4 * Math.cos(i), y - 5000, z + height * (0.4 + i * 0.02));
+          const hits = new Raycaster(at, new Vector3(0, 1, 0)).intersectObject(layer.group, true);
+          return hits.some((hit) => layer.idAt(hit.object, hit.instanceId) === id);
+        }));
+    });
+    expect(fine).toEqual(plain);
+    expect(plain?.flat().filter(Boolean).length).toBeGreaterThan(trees.length * 14);
+  });
+});
+
+describe('a path', () => {
+  it('has no gap where it bends', () => {
+    const bend = new Model();
+    bend.band([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 160, y: 80 }], 30, 0, 2, new Color('#ffffff'));
+    const path = new Object3D();
+    path.add(new Mesh(bend.geometry(), new MeshBasicMaterial({ side: DoubleSide })));
+    for (let i = 0; i < 12; i += 1) {
+      const angle = (i / 12) * 2 * Math.PI;
+      const at = new Vector3(100 + 10 * Math.cos(angle), 10 * Math.sin(angle), 50);
+      expect(new Raycaster(at, new Vector3(0, 0, -1)).intersectObject(path, true).length, `${i}`).toBeGreaterThan(0);
+    }
   });
 });

@@ -483,7 +483,7 @@ export function PlanScreen(props: {
           {dimension === '2d' || placing ? (
             <PlanView {...picture} pins={pins} onPin={openNote} onPlace={placing && takePlace} />
           ) : PlanView3D ? (
-            <PlanView3D {...picture} day={middleOfMonth} />
+            <PlanView3D {...picture} day={middleOfMonth} onError={onError} />
           ) : (
             <p class="map-wait muted" role="status">
               {t('loading3d')}

@@ -4,6 +4,7 @@
  * colours, flowers and fruit a species has; this file decides how a form is drawn.
  */
 import { Color } from 'three';
+import { type Cloud, clothe, clotheBlock, growConifer, growTree, type Place } from './foliage';
 import { type Look, palettes, type Season } from './looks';
 import { add, Mesh, mix, shade, type Vec } from './mesh';
 
@@ -18,6 +19,11 @@ interface Plant {
   light: Color;
   bark: Color;
   rand: () => number;
+  /** The desktop's colours are for sunlight; the plain view is a little paler than that. */
+  soft: (color: string, share?: number) => Color;
+  /** How many leaves a leafy form gets in the cinema view, and how long they are. */
+  leaves: number;
+  leaf: number;
 }
 
 const TURN = 2 * Math.PI;
@@ -26,13 +32,14 @@ const GOLD = Math.PI * (3 - Math.sqrt(5));
 const CREAM = new Color('#f3eedd');
 const WHITE = new Color('#ffffff');
 const WOOD = new Color('#b79a78');
-/** The desktop's colours are for sunlight; here everything is a little paler. */
-const soft = (color: string, share = 0.2) => new Color(color).lerp(CREAM, share);
+const paler = (by: number) => (color: string, share = 0.2) => new Color(color).lerp(CREAM, share * by);
 /** Petals catch more light than leaves. */
 const petal = (color: string) => new Color(color).lerp(WHITE, 0.14).multiplyScalar(1.12);
 
 const around = (angle: number, r: number, z: number): Vec => [r * Math.cos(angle), r * Math.sin(angle), z];
 const isIn = (weight: number) => weight > 0.35;
+/** The desktop's colour for stems that are not wood. */
+const HERB = '#46601f';
 
 /** Always the same numbers for the same seed, so a garden looks the same every time. */
 export function random(seed: number): () => number {
@@ -44,18 +51,6 @@ export function random(seed: number): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-/** One egg of leaves; a crown or a bush is made of several. */
-interface Cloud {
-  at: Vec;
-  rx: number;
-  rz: number;
-}
-interface Place {
-  at: Vec;
-  /** The way out of the leaves. */
-  out: Vec;
 }
 
 /** About `n` places spread over the outside of the clouds, none of them inside another. */
@@ -80,32 +75,37 @@ function outside(clouds: Cloud[], n: number, from = -0.3): Place[] {
 
 // --- flowers and fruit ---------------------------------------------------------------
 
-function flowerAt(p: Plant, at: Vec, size: number, facing: Vec = [0, 0, 1]): void {
+function flowerAt(p: Plant, at: Vec, size: number, facing: Vec = [0, 0, 1], isTiny = false): void {
   const { flower } = p.look;
   if (!flower) return;
   const [color, light] = [petal(flower.color), petal(flower.light)];
-  if (flower.kind === 'cluster') return p.m.ball(at, size, size * 0.85, mix(color, light, 0.45));
+  if (flower.kind === 'cluster') {
+    // Fine shapes have enough corners as a bead.
+    if (p.m.isFine) return p.m.bead(at, size, mix(color, light, 0.45), size * 0.85);
+    return p.m.ball(at, size, size * 0.85, mix(color, light, 0.45));
+  }
   if (flower.kind === 'puff') return p.m.bead(at, size * 0.55, mix(color, light, 0.3), size * 1.7);
   if (flower.kind === 'umbel') return p.m.plate(at, size, mix(color, light, 0.3), { sides: 6, cup: 0.18, facing });
   const petals = Math.min(flower.petals ?? 5, 10);
   p.m.plate(at, size, color, { sides: petals, teeth: 0.45, cup: 0.22, facing });
+  if (isTiny) return; // one of hundreds: nobody sees its eye
   if (flower.double) {
     p.m.plate(add(at, facing, size * 0.1), size * 0.62, light, { sides: petals, teeth: 0.4, cup: 0.4, facing });
   }
-  p.m.bead(add(at, facing, size * 0.16), size * 0.22, soft(flower.eye ?? '#e8c34a', 0.1));
+  p.m.bead(add(at, facing, size * 0.16), size * 0.22, p.soft(flower.eye ?? '#e8c34a', 0.1));
 }
 
 function fruitAt(p: Plant, at: Vec, size: number): void {
   const { fruit, pods } = p.look;
   if (fruit) {
-    const color = soft(fruit.color, 0.08);
+    const color = p.soft(fruit.color, 0.08);
     const long = { pear: 1.45, lemon: 1.3, eggplant: 1.8, butternut: 1.5, plum: 1.25, fig: 1.25 }[fruit.kind] ?? 1;
     if (fruit.kind === 'grape') {
       for (let i = 0; i < 3; i += 1) p.m.bead(add(at, [0, 0, -i * size * 0.8]), size * (1 - i * 0.25), color);
     } else if (fruit.small) p.m.bead(at, size, color);
     else p.m.ball(at, size, size * long, color);
   } else if (pods) {
-    p.m.limb(add(at, [0, 0, size]), add(at, [size * 0.3, 0, -size * 2.2]), size * 0.42, size * 0.2, soft(pods.color, 0.05), 4);
+    p.m.limb(add(at, [0, 0, size]), add(at, [size * 0.3, 0, -size * 2.2]), size * 0.42, size * 0.2, p.soft(pods.color, 0.05), 4);
   }
 }
 
@@ -149,17 +149,53 @@ function branches(p: Plant, from: Vec, top: number, spread: number, thick: numbe
 }
 const mixVec = (a: Vec, b: Vec, t: number): Vec => add(a, add(b, a, -1), t);
 
+/** Flowers and fruit in a grown crown: many and small, where the plain one has few and big. */
+function hang(p: Plant, places: Place[]): void {
+  const { look, season, rand, leaf } = p;
+  if (!places.length) return;
+  const some = (n: number, put: (at: Vec, out: Vec) => void) => {
+    for (let i = 0; i < n; i += 1) {
+      const { at, out } = places[Math.floor(rand() * places.length)] ?? { at: [0, 0, 0], out: [0, 0, 1] };
+      put(add(at, [rand() - 0.5, rand() - 0.5, rand() - 0.5], 0.1), out);
+    }
+  };
+  // They follow the leaves, but not all the way: on a big tree one could not see them.
+  const size = Math.sqrt(leaf / 0.09);
+  if (look.flower && isIn(season.bloom)) {
+    const isBig = look.flower.kind === 'cluster' || look.flower.kind === 'umbel';
+    // On bare wood there is nothing else to see: the whole crown is blossom.
+    const n = (isBig ? 110 : 340) * (look.onWood ? 2.5 : 1);
+    some(Math.round(n / size), (at, out) => flowerAt(p, add(at, out, 0.05), (isBig ? 0.075 : 0.045) * size * (0.8 + 0.4 * rand()), out, true));
+  }
+  if ((look.fruit || look.pods) && isIn(season.ripe)) {
+    const isSmall = look.fruit?.small ?? false;
+    some(Math.round((isSmall ? 200 : 75) / size), (at, out) => fruitAt(p, add(add(at, out, 0.05), [0, 0, -0.05]), (isSmall ? 0.02 : 0.04) * size));
+  }
+}
+
+/** A handful of leaves; in the plain view one lump. */
+function clump(p: Plant, at: Vec, rx: number, rz: number, color: Color, lumps: number, seed: number): void {
+  const { m, rand } = p;
+  if (!m.isFine) return m.ball(at, rx, rz, color, { lumps, seed });
+  for (let k = 0; k < 9; k += 1) {
+    const out: Vec = [rand() - 0.5, rand() - 0.5, rand() - 0.5];
+    const facing: Vec = [out[0], out[1], 0.5];
+    m.card([at[0] + out[0] * rx, at[1] + out[1] * rx, at[2] + out[2] * rz], out, facing, rx * 1.1, rx * 0.85, color, 0.75 + 0.4 * rand());
+  }
+}
+
 function canopy(p: Plant): void {
   const { m, h, look, season, rand } = p;
   const shape = look.shape;
   const thick = Math.min(0.11, 0.035 * h + 0.03);
   const clear = { columnar: 0.12, vase: 0.16, weeping: 0.3, spreading: 0.3, pyramidal: 0.2 }[shape] ?? 0.28;
   const fork = h * Math.max(clear, Math.min(look.trunk ?? 0, 0.34));
+  const isBare = season.leaves < 0.12 || (look.onWood === true && isIn(season.bloom) && season.leaves < 0.5);
+  if (m.isFine) return hang(p, growTree({ ...p, shape, clear: fork / h, thick, stems: 1, dressed: isBare ? 0 : season.leaves }));
   const foot: Vec = [0, 0, fork];
   m.limb([0, 0, 0], foot, thick * 1.35, thick, p.bark, 7);
 
   const spread = { columnar: 0.55, pyramidal: 0.7, oval: 0.72 }[shape] ?? 0.92;
-  const isBare = season.leaves < 0.12 || (look.onWood === true && isIn(season.bloom) && season.leaves < 0.5);
   if (isBare || season.leaves < 0.6 || shape === 'vase') {
     const tips = branches(p, foot, h, spread, thick * 0.8, shape === 'vase' ? 7 : 6);
     if (isBare && isIn(season.bloom)) {
@@ -239,6 +275,12 @@ function canopy(p: Plant): void {
 
 function conifer(p: Plant): void {
   const { m, h, look } = p;
+  const thick = Math.min(0.11, 0.02 * h + 0.03);
+  if (m.isFine && look.shape === 'umbrella') {
+    growTree({ ...p, shape: 'umbrella', clear: 0.56, thick, stems: 1, dressed: 1 });
+    return;
+  }
+  if (m.isFine) return growConifer({ ...p, shape: look.shape, clear: 0, thick, stems: 1, dressed: 1 });
   if (look.shape === 'umbrella') {
     // A pine: a long bare trunk, its needles in flat clouds at the top.
     m.limb([0, 0, 0], [0.06, 0, h * 0.6], 0.12, 0.09, p.bark, 6);
@@ -282,7 +324,7 @@ function palm(p: Plant): void {
 
 function bamboo(p: Plant): void {
   const { m, h, rand } = p;
-  const cane = mix(p.light, soft('#c9cf72'), 0.55);
+  const cane = mix(p.light, p.soft('#c9cf72'), 0.55);
   for (let i = 0; i < 11; i += 1) {
     const foot = around(i * GOLD, 0.55 * Math.sqrt(i / 11), 0);
     const tall = h * (0.72 + 0.28 * rand());
@@ -300,6 +342,10 @@ function bamboo(p: Plant): void {
 /** Clipped: a block with softened edges. */
 function hedge(p: Plant): void {
   const { m, h } = p;
+  if (m.isFine) {
+    const side = 0.86;
+    return clotheBlock(p, [{ x: -side, y: -side }, { x: side, y: -side }, { x: side, y: side }, { x: -side, y: side }], 0, h);
+  }
   const ring = (r: number, z: number): Vec[] =>
     Array.from({ length: 12 }, (_, i) => {
       const t = (i / 12) * TURN + TURN / 24;
@@ -325,8 +371,13 @@ function mound(p: Plant): void {
   const { m, h, look, season, rand } = p;
   if (look.shape === 'upright') return spikes(p);
   // A tall slim flower is stems with heads, not a bush: zinnia, aster, coneflower.
-  const isHerb = look.bark === '#46601f';
+  const isHerb = look.bark === HERB;
   if (isHerb && h > 2.4 && (look.flower?.kind === 'star' || look.flower?.kind === 'cluster')) return bouquet(p);
+  const isClipped = !look.flower && !look.fruit && !look.autumn;
+  if (m.isFine && !isHerb && !isClipped && p.leaves > BRANCHED) {
+    const dressed = look.onWood && isIn(season.bloom) ? 0 : look.autumn ? season.leaves : 1;
+    return hang(p, growTree({ ...p, shape: 'shrub', clear: 0.04, thick: 0.045, stems: 5, dressed }));
+  }
   const size = look.autumn ? Math.sqrt(season.leaves) : 1;
   const isBare = size < 0.45 || (look.onWood === true && isIn(season.bloom));
   if (isBare) {
@@ -343,9 +394,10 @@ function mound(p: Plant): void {
   const clouds: Cloud[] = [];
   const cloud = (at: Vec, rx: number, rz: number, color: Color) => {
     clouds.push({ at, rx, rz });
-    m.ball(at, rx, rz, color, { fine: true, lumps: look.frilly ? 0.2 : 0.09, seed: at[0] * 9 + at[2] });
+    if (!m.isFine) m.ball(at, rx, rz, color, { fine: true, lumps: look.frilly ? 0.2 : 0.09, seed: at[0] * 9 + at[2] });
   };
-  if (!look.flower && !look.fruit && !look.autumn) {
+  if (isClipped && m.isFine) return clothe(p, [{ at: [0, 0, h * 0.5], rx: 0.95, rz: h * 0.5 }]);
+  if (isClipped) {
     m.ball([0, 0, h * 0.5], 0.97, h * 0.5, p.green, { fine: true, lumps: 0.025 }); // box, clipped round
   } else {
     // Many small clouds, wide at the foot: a bush, not a ball.
@@ -359,6 +411,7 @@ function mound(p: Plant): void {
     }
     cloud([0, 0, h * 0.79], 0.34 * size, h * 0.21 * size, p.light);
   }
+  if (m.isFine) clothe(p, clouds);
   carry(p, clouds, { flower: look.flower?.kind === 'cluster' ? 0.22 : 0.17, fruit: 0.11, more: 1.7 });
 }
 
@@ -369,7 +422,8 @@ function leafy(p: Plant): void {
     { at: [0, 0, h * 0.5], rx: 0.56, rz: h * 0.4 },
     ...[0, 1, 2, 3, 4].map((i) => ({ at: around((i / 5) * TURN, 0.45, h * 0.32), rx: 0.38, rz: h * 0.28 })),
   ];
-  for (const [i, { at, rx, rz }] of core.entries()) m.ball(at, rx, rz, i ? p.dark : p.green, { lumps: 0.1, seed: i });
+  if (m.isFine) clothe(p, core.map((cloud) => ({ ...cloud, rx: cloud.rx + 0.12, rz: cloud.rz + 0.06 * h })));
+  else for (const [i, { at, rx, rz }] of core.entries()) m.ball(at, rx, rz, i ? p.dark : p.green, { lumps: 0.1, seed: i });
   const wide = look.frilly ? 0.3 : 0.24;
   for (const [i, { at, out }] of outside(core, 44, -0.35).entries()) {
     m.leaf(add(at, out, -0.05), Math.atan2(out[1], out[0]) + 0.5 * (rand() - 0.5), {
@@ -382,9 +436,9 @@ function leafy(p: Plant): void {
 
 function bouquet(p: Plant): void {
   const { m, h, season, rand } = p;
-  for (let i = 0; i < 6; i += 1) {
-    m.ball(around(i * GOLD, 0.42, h * (0.16 + 0.05 * i)), 0.5 - 0.03 * i, h * 0.15, i % 2 ? p.green : p.light, { lumps: 0.22, seed: i });
-  }
+  const foot = Array.from({ length: 6 }, (_, i): Cloud => ({ at: around(i * GOLD, 0.42, h * (0.16 + 0.05 * i)), rx: 0.5 - 0.03 * i, rz: h * 0.15 }));
+  if (m.isFine) clothe(p, foot);
+  else for (const [i, { at, rx, rz }] of foot.entries()) m.ball(at, rx, rz, i % 2 ? p.green : p.light, { lumps: 0.22, seed: i });
   for (let i = 0; i < 9; i += 1) {
     const out = 0.78 * Math.sqrt((i + 0.4) / 9);
     const tip = around(i * GOLD, out, h * (0.98 - 0.22 * out - 0.08 * rand()));
@@ -398,7 +452,16 @@ function bouquet(p: Plant): void {
 /** Lavender, rosemary: many thin upright stems, in flower with coloured tips. */
 function spikes(p: Plant): void {
   const { m, h, look, season, rand } = p;
-  m.ball([0, 0, h * 0.24], 0.74, h * 0.26, p.dark, { fine: true, lumps: 0.07 });
+  if (m.isFine) {
+    // Narrow leaves that stand out all around, over a dark heart.
+    m.ball([0, 0, h * 0.18], 0.5, h * 0.18, shade(p.dark, 0.7), { lumps: 0.1 });
+    for (let i = 0; i < 260; i += 1) {
+      const out = Math.sqrt((i + 0.5) / 260);
+      const at = around(i * GOLD, 0.5 * out, h * (0.05 + 0.3 * rand() * (1 - 0.5 * out)));
+      const towards: Vec = [at[0] * 1.6 + 0.3 * (rand() - 0.5), at[1] * 1.6 + 0.3 * (rand() - 0.5), 1.15 - 0.95 * out + 0.2 * rand()];
+      m.card(at, towards, [-at[0], -at[1], 0.6], 0.3 + 0.16 * rand(), 0.06, mix(mix(p.dark, p.green, 0.5), p.light, rand() * 0.8), 0.85 + 0.3 * rand());
+    }
+  } else m.ball([0, 0, h * 0.24], 0.74, h * 0.26, p.dark, { fine: true, lumps: 0.07 });
   const isBlooming = isIn(season.bloom);
   for (let i = 0; i < 26; i += 1) {
     const out = Math.sqrt((i + 0.5) / 26);
@@ -413,7 +476,8 @@ function spikes(p: Plant): void {
 function ground(p: Plant): void {
   const { h } = p;
   const clouds = Array.from({ length: 11 }, (_, i): Cloud => ({ at: around(i * GOLD, 0.7 * Math.sqrt(i / 10), h * 0.3), rx: 0.34, rz: h * 0.6 }));
-  for (const [i, { at, rx, rz }] of clouds.entries()) p.m.ball(at, rx, rz, i % 2 ? p.green : p.light, { lumps: 0.15, seed: i });
+  if (p.m.isFine) clothe(p, clouds);
+  else for (const [i, { at, rx, rz }] of clouds.entries()) p.m.ball(at, rx, rz, i % 2 ? p.green : p.light, { lumps: 0.15, seed: i });
   carry(p, clouds, { flower: 0.13, fruit: 0.08 });
 }
 
@@ -432,7 +496,7 @@ function climber(p: Plant): void {
     const at = around(angle, out, h * (0.05 + 0.88 * t));
     const color = i % 2 ? p.green : p.light;
     if (size > 0.2) {
-      m.ball(at, 0.3 * size, h * 0.055 * size, mix(color, p.dark, 0.3), { lumps: 0.1, seed: i });
+      clump(p, at, 0.3 * size, h * 0.055 * size, mix(color, p.dark, 0.3), 0.1, i);
       for (const side of [-0.8, 0.8]) m.leaf(at, angle + side, { length: 0.52 * size, width: 0.36 * size, rise: 0.35, sag: 0.75, color, widest: 0.35, steps: 2 });
     }
     const edge = add(at, around(angle, 0.32, 0));
@@ -475,7 +539,7 @@ function staked(p: Plant): void {
     const t = i / 11;
     const at: Vec = [0, 0, h * (0.14 + 0.78 * t)];
     m.leaf(at, i * GOLD, { length: 1.02 - 0.5 * t, width: 0.5, rise: 0.42, sag: 0.72, color: i % 2 ? p.green : p.light, widest: 0.62, steps: 4 });
-    m.ball(add(at, around(i * GOLD, 0.2, 0.02)), 0.24, h * 0.06, p.green, { lumps: 0.3, seed: i });
+    clump(p, add(at, around(i * GOLD, 0.2, 0.02)), 0.24, h * 0.06, p.green, 0.3, i);
   }
   if (!isIn(season.ripe)) return;
   for (let i = 0; i < 12; i += 1) {
@@ -500,11 +564,11 @@ function gourd(p: Plant): void {
   if (look.fruit?.kind === 'pumpkin') {
     for (const [angle, r] of [[0.2, 0.34], [3.3, 0.27]] as const) {
       const at = around(angle, 0.86, r * 0.72);
-      m.ball(at, r, r * 0.74, soft(look.fruit.color, 0.05), { fine: true });
+      m.ball(at, r, r * 0.74, p.soft(look.fruit.color, 0.05), { fine: true });
       m.limb(add(at, [0, 0, r * 0.6]), add(at, [0.04, 0, r * 1.05]), 0.05, 0.035, p.dark, 4);
     }
   } else {
-    const color = soft(look.fruit?.color ?? '#3f7a2c', 0.08);
+    const color = p.soft(look.fruit?.color ?? '#3f7a2c', 0.08);
     for (const angle of [0.3, 1.6, 3.4, 4.9]) {
       m.limb(around(angle, 0.42, 0.13), around(angle + 0.25, 1, 0.13), look.fruit ? 0.09 : 0.1, look.fruit ? 0.17 : 0.13, color, 6);
       m.bead(around(angle + 0.25, 1, 0.13), look.fruit ? 0.17 : 0.13, color);
@@ -541,7 +605,7 @@ function grass(p: Plant): void {
     for (let i = 0; i < 6; i += 1) {
       const at = around(i * GOLD, 0.34, h * 0.8);
       m.limb(around(i * GOLD, 0.08, 0), at, 0.014, 0.01, p.light, 3);
-      m.bead(add(at, [0, 0, h * 0.08]), 0.06, soft('#d8c79a', 0.1), h * 0.1);
+      m.bead(add(at, [0, 0, h * 0.08]), 0.06, p.soft('#d8c79a', 0.1), h * 0.1);
     }
     return;
   }
@@ -575,7 +639,7 @@ function cattail(p: Plant): void {
   for (let i = 0; i < 6; i += 1) {
     const at = around(i * GOLD, 0.45 * Math.sqrt(i / 6), h * (0.74 + 0.1 * rand()));
     m.limb([at[0] * 0.6, at[1] * 0.6, 0], at, 0.022, 0.02, p.light, 3);
-    m.limb(at, add(at, [0, 0, h * 0.13]), 0.07, 0.07, soft('#7a4a26', 0.1), 6);
+    m.limb(at, add(at, [0, 0, h * 0.13]), 0.07, 0.07, p.soft('#7a4a26', 0.1), 6);
     m.limb(add(at, [0, 0, h * 0.13]), add(at, [0, 0, h * 0.18]), 0.018, 0, p.light, 3);
   }
 }
@@ -589,14 +653,14 @@ function maize(p: Plant): void {
       length: 1.55 - 0.5 * t, width: 0.36, rise: 0.78, sag: 0.95, color: i % 2 ? p.green : p.light, widest: 0.3, steps: 5,
     });
   }
-  const tassel = soft('#e3c463', 0.1);
+  const tassel = p.soft('#e3c463', 0.1);
   for (let i = 0; i < 6; i += 1) {
     m.limb([0, 0, h * 0.84], add([0, 0, h * 0.84], around(i * GOLD, i ? 0.3 : 0, h * (i ? 0.12 : 0.16))), 0.05, 0, tassel, 3);
   }
   if (!isIn(season.ripe)) return;
   for (const [angle, z] of [[0.6, 0.42], [3.6, 0.52]] as const) {
     const at = around(angle, 0.1, h * z);
-    m.limb(at, add(at, around(angle, 0.2, h * 0.13)), 0.14, 0.07, soft('#f2cf4e', 0.05), 6);
+    m.limb(at, add(at, around(angle, 0.2, h * 0.13)), 0.14, 0.07, p.soft('#f2cf4e', 0.05), 6);
     m.leaf(at, angle, { length: 0.4, width: 0.22, rise: 0.8, sag: 0.1, color: p.light, steps: 2 });
   }
 }
@@ -611,17 +675,17 @@ function sunflower(p: Plant): void {
   const at: Vec = [-0.05, -0.1, h - 0.72];
   const isBlooming = isIn(season.bloom);
   if (isBlooming) {
-    m.plate(at, 0.98, soft('#f0b429', 0.05), { sides: 13, teeth: 0.4, cup: 0.12, facing: face });
-    m.plate(add(at, face, 0.05), 0.78, soft('#f7cf52', 0.05), { sides: 11, teeth: 0.35, cup: 0.15, facing: face });
+    m.plate(at, 0.98, p.soft('#f0b429', 0.05), { sides: 13, teeth: 0.4, cup: 0.12, facing: face });
+    m.plate(add(at, face, 0.05), 0.78, p.soft('#f7cf52', 0.05), { sides: 11, teeth: 0.35, cup: 0.15, facing: face });
   }
-  m.plate(add(at, face, 0.12), isBlooming ? 0.42 : 0.3, isBlooming ? soft(look.flower?.eye ?? '#6b4423', 0) : p.dark, { sides: 9, facing: face });
+  m.plate(add(at, face, 0.12), isBlooming ? 0.42 : 0.3, isBlooming ? p.soft(look.flower?.eye ?? '#6b4423', 0) : p.dark, { sides: 9, facing: face });
 }
 
 // --- vegetables ----------------------------------------------------------------------------
 
 /** The shoulder of a root that looks out of the soil. */
 function root(p: Plant, r: number): void {
-  if (p.look.bulb) p.m.ball([0, 0, r * 0.35], r, r, soft(p.look.bulb, 0.02), { fine: r > 0.25 });
+  if (p.look.bulb) p.m.ball([0, 0, r * 0.35], r, r, p.soft(p.look.bulb, 0.02), { fine: r > 0.25 });
 }
 
 function allium(p: Plant): void {
@@ -642,7 +706,7 @@ function allium(p: Plant): void {
 /** A leek: a white shank, and leaves in one plane like a fan. */
 function leek(p: Plant): void {
   const { m, h } = p;
-  m.limb([0, 0, 0], [0, 0, h * 0.3], 0.24, 0.25, soft('#f4f6e6', 0.1), 7);
+  m.limb([0, 0, 0], [0, 0, h * 0.3], 0.24, 0.25, p.soft('#f4f6e6', 0.1), 7);
   for (let i = 0; i < 8; i += 1) {
     const side = i % 2 ? 0 : Math.PI;
     m.leaf([0, 0, h * (0.22 + 0.025 * i)], side + 0.35, {
@@ -685,7 +749,7 @@ function feathery(p: Plant): void {
 /** Broccoli and cauliflower in their leaves; an artichoke carries its heads on stems. */
 function head(p: Plant): void {
   const { m, h, look } = p;
-  const color = soft(look.head ?? '#4a8a50', 0.12);
+  const color = p.soft(look.head ?? '#4a8a50', 0.12);
   if (look.frilly) {
     for (let i = 0; i < 11; i += 1) {
       m.leaf([0, 0, h * 0.06], i * GOLD, { length: 1.12, width: 0.34, rise: 0.72, sag: 0.72, color: i % 2 ? p.green : p.light, steps: 4 });
@@ -709,7 +773,7 @@ function head(p: Plant): void {
 
 function rosette(p: Plant): void {
   const { m, h, look, season } = p;
-  const rib = look.rib ? soft(look.rib, 0.08) : p.light;
+  const rib = look.rib ? p.soft(look.rib, 0.08) : p.light;
   if (look.bulb) root(p, 0.34);
   switch (look.profile) {
     case 'closed_heart': {
@@ -719,6 +783,7 @@ function rosette(p: Plant): void {
       }
       const r = Math.min(0.52, h * 0.5);
       m.ball([0, 0, h * 0.94 - r * 0.96], r, r * 0.96, mix(p.light, CREAM, 0.25), { fine: true, lumps: 0.03 });
+      if (m.isFine) return; // a smooth ball needs no leaves that cut into it
       for (let i = 0; i < 4; i += 1) {
         m.leaf(around(i * 1.6, r * 0.5, h * 0.12), i * 1.6, { length: h * 0.85, width: 0.66, rise: 0.92, sag: 0.2, color: mix(p.green, p.light, 0.5), fold: 0.5, widest: 0.6 });
       }
@@ -741,6 +806,15 @@ function rosette(p: Plant): void {
         const from: Vec = [0, 0, h * (0.14 + 0.44 * t)];
         const tip = around(i * GOLD, 0.92 - 0.5 * t, h * (0.42 + 0.5 * t));
         m.limb(from, tip, 0.03, 0.02, p.light, 3);
+        if (m.isFine) {
+          m.leaf(mixVec(from, tip, 0.35), i * GOLD, { length: 0.72 - 0.2 * t, width: 0.34, rise: 0.55 + 0.3 * t, sag: 0.35, color: i % 2 ? p.green : p.light, widest: 0.55, steps: 2 });
+          for (let k = 0; k < 22; k += 1) {
+            const side = around(i * GOLD + Math.PI / 2, 0.18 * (k % 2 ? 1 : -1) * (0.6 + 0.5 * p.rand()), 0.05 * p.rand());
+            const out: Vec = [side[0] * 4 + p.rand() - 0.5, side[1] * 4 + p.rand() - 0.5, p.rand() - 0.2];
+            m.card(add(mixVec(from, tip, 0.5 + 0.55 * p.rand()), side), out, [p.rand() - 0.5, p.rand() - 0.5, 0.8], 0.12, 0.13, k % 3 ? p.green : p.light, 0.85 + 0.35 * p.rand());
+          }
+          continue;
+        }
         for (const [k, r] of [[0.62, 0.19], [0.95, 0.23]] as const) m.ball(mixVec(from, tip, k), r, r * 0.6, i % 2 ? p.green : p.light, { lumps: 0.42, seed: i + k });
       }
       return;
@@ -789,7 +863,7 @@ function cactus(p: Plant): void {
     m.limb([side * r * 0.6, 0, h * z], [side * 0.78, 0, h * z], r * 0.4, r * 0.4, p.green, 7);
     column([side * 0.78, 0, h * z - r * 0.3], r * 0.44, h * top);
   }
-  m.bead([0, 0, h], 0.13, soft('#e77aa0', 0.1));
+  m.bead([0, 0, h], 0.13, p.soft('#e77aa0', 0.1));
 }
 
 function agave(p: Plant): void {
@@ -829,15 +903,40 @@ export const FORM_NAMES = Object.keys(FORMS);
 const SLIMMEST: Record<string, number> = { bamboo: 9, conifer: 9, canopy: 7, maize: 5.5, flower: 5, leek: 5.5, allium: 6.5 };
 export const slimmest = (look: Look): number => (look.shape === 'columnar' ? 10 : (SLIMMEST[look.form] ?? 5.5));
 
+/** Leaves of a leafy form for the cinema view, on a plant whose radius is a metre. */
+const LEAVES: Record<string, number> = { canopy: 7500, conifer: 7000, hedge: 2600, mound: 3000, ground: 900 };
+const HERB_LEAVES = 800;
+/** A shrub with fewer leaves than this is so small that nobody sees how it branches. */
+const BRANCHED = 1500;
+export interface Foliage {
+  /** How many leaves, and how long they are; 0 for the plain view. */
+  leaves: number;
+  leaf: number;
+}
+export const PLAIN_FOLIAGE: Foliage = { leaves: 0, leaf: 0 };
+
+/** Small leaves on a big plant and few on a small one: a leaf is about as big everywhere. */
+export function foliageOf(look: Look, radius: number): Foliage {
+  const isHerb = look.form === 'mound' && look.bark === HERB;
+  const most = isHerb ? HERB_LEAVES : (LEAVES[look.form] ?? 0);
+  const size = Math.min(1.25, Math.max(0.36, (170 / radius) ** (look.form === 'canopy' ? 1 : 0.35)));
+  // A small shrub has fewer and bigger ones: there may be a whole row of it.
+  const few = look.form === 'mound' && !isHerb ? Math.min(1, radius / 75) : 1;
+  const leaf = isHerb ? 0.17 : look.form === 'canopy' ? 0.088 : 0.095;
+  return { leaves: Math.round((most / size ** 1.5) * few), leaf: (leaf * size * (look.frilly ? 0.85 : 1)) / Math.sqrt(few) };
+}
+
 /** One plant of radius 1 and height `h`; `variant` changes its small irregularities. */
-export function buildPlant(look: Look, season: Season, h: number, variant: number): Mesh {
+export function buildPlant(look: Look, season: Season, h: number, variant: number, foliage = PLAIN_FOLIAGE): Mesh {
+  const isFine = foliage !== PLAIN_FOLIAGE;
+  const soft = paler(isFine ? 0.4 : 1);
   const tones = (name: string | undefined) => (palettes[name ?? ''] ?? palettes.fresh ?? ['#4a7a3a', '#6a9a4a', '#a0c878']).map((c) => soft(c));
   const given = look.tint ? new Color(look.tint) : null;
   const summer = given ? [shade(given, 0.7), given, mix(given, WHITE, 0.25)] : tones(look.leaf);
   const autumn = look.autumn ? tones(look.autumn) : summer;
   const tone = (i: number) => mix(summer[i] ?? CREAM, autumn[i] ?? CREAM, season.autumn);
   const plant: Plant = {
-    m: new Mesh(), h, look, season, rand: random(variant * 7919 + 17),
+    m: new Mesh(isFine), h, look, season, rand: random(variant * 7919 + 17), soft, ...foliage,
     dark: tone(0), green: mix(tone(0), tone(1), 0.65), light: mix(tone(1), tone(2), 0.45), bark: soft(look.bark, 0.25),
   };
   (FORMS[look.form] ?? mound)(plant);

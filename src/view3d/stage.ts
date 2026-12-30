@@ -5,6 +5,8 @@ import {
   HemisphereLight,
   Mesh,
   MeshBasicMaterial,
+  NeutralToneMapping,
+  NoToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
   Raycaster,
@@ -18,6 +20,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Bounds, Point } from '../core/geometry';
 import type { Layer, PlantLayer, Spot } from './garden';
 import { Mesh as Model } from './mesh';
+import { PLAIN, type Style } from './style';
 
 export type Hit = { id: string; isPlant: boolean } | null;
 export type Mark = { kind: 'plant'; spot: Spot } | { kind: 'bed'; ring: Point[]; z: number } | null;
@@ -27,6 +30,13 @@ const TAP_TIME = 500; // ms
 /** A finger may miss a plant by this much; a mouse may not. */
 const REACH = { touch: 22, mouse: 4 }; // px
 const INK = 0x33403a;
+/** The cinema view is slow if half of so many frames in a row had to wait for this long. */
+const SLOW = { frames: 12, wait: 45 }; // ms
+/** Sun and sky of the two looks; `from` is where the sun stands, `eye` where one looks from at first. */
+const LIGHT = {
+  plain: { sun: 0xfff6e6, sunshine: 2.3, from: [-0.55, -0.5, 0.95], sky: 0xf6f9ff, earth: 0xcfcfb8, daylight: 2.1, eye: [-0.4, -0.95, 0.95] },
+  cinema: { sun: 0xffe6c4, sunshine: 3.5, from: [-0.85, -0.35, 0.8], sky: 0xe2ecff, earth: 0xa8a67c, daylight: 2.6, eye: [-0.4, -0.95, 0.62] },
+} as const;
 
 /** Yaw, pitch and distance of the eye as seen from what it looks at. */
 function orbitOf(eye: Vector3, target: Vector3): [number, number, number] {
@@ -43,7 +53,11 @@ export class Stage {
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(38, 1, 10, 50_000);
   private readonly controls: OrbitControls;
-  private readonly sun = new DirectionalLight(0xfff6e6, 2.3);
+  private readonly sun = new DirectionalLight();
+  private readonly sky = new HemisphereLight();
+  private style = PLAIN;
+  private light: (typeof LIGHT)[keyof typeof LIGHT] = LIGHT.plain;
+  private whole: Bounds = { minX: 0, minY: 0, maxX: 1, maxY: 1 };
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private ground: Layer | null = null;
   private plants: PlantLayer | null = null;
@@ -56,7 +70,7 @@ export class Stage {
   private home: Bounds = { minX: 0, minY: 0, maxX: 1, maxY: 1 };
 
   /** Throws where the device has no WebGL. */
-  constructor(private readonly canvas: HTMLCanvasElement, onTap: (hit: Hit) => void) {
+  constructor(private readonly canvas: HTMLCanvasElement, onTap: (hit: Hit) => void, private readonly onSlow: () => void) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
@@ -72,7 +86,7 @@ export class Stage {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0006;
-    this.scene.add(new HemisphereLight(0xf6f9ff, 0xcfcfb8, 2.1), this.sun, this.sun.target);
+    this.scene.add(this.sky, this.sun, this.sun.target);
     this.bindTaps(onTap);
     canvas.addEventListener('keydown', this.onKey);
     canvas.addEventListener('webglcontextrestored', this.onRestored);
@@ -80,14 +94,29 @@ export class Stage {
 
   // --- what is shown ---
 
-  setGround(ground: Layer, whole: Bounds): void {
-    this.ground?.dispose();
-    this.ground = ground;
-    this.scene.add(ground.group);
-    const middle = new Vector3((whole.minX + whole.maxX) / 2, (whole.minY + whole.maxY) / 2, 0);
-    const reach = Math.hypot(whole.maxX - whole.minX, whole.maxY - whole.minY) / 2 + 150;
+  setStyle(style: Style): void {
+    const hasNewLight = style.isCinema !== this.style.isCinema;
+    this.style = style;
+    this.waits = [];
+    this.light = LIGHT[style.isCinema ? 'cinema' : 'plain'];
+    this.renderer.toneMapping = style.isCinema ? NeutralToneMapping : NoToneMapping;
+    this.sun.shadow.radius = style.isCinema ? 2 : 1;
+    this.shine();
+    this.resize(this.size.width, this.size.height);
+    if (hasNewLight && this.isHome) this.fit(this.home, true);
+  }
+  private shine(): void {
+    const { sun, sunshine, from, sky, earth, daylight } = this.light;
+    this.sun.color.set(sun);
+    this.sun.intensity = sunshine;
+    this.sky.color.set(sky);
+    this.sky.groundColor.set(earth);
+    this.sky.intensity = daylight;
+    const { minX, minY, maxX, maxY } = this.whole;
+    const middle = new Vector3((minX + maxX) / 2, (minY + maxY) / 2, 0);
+    const reach = Math.hypot(maxX - minX, maxY - minY) / 2 + 150;
     this.sun.target.position.copy(middle);
-    this.sun.position.copy(middle).add(new Vector3(-0.55, -0.5, 0.95).normalize().multiplyScalar(reach * 2));
+    this.sun.position.copy(middle).add(new Vector3(...from).normalize().multiplyScalar(reach * 2));
     Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: reach * 0.2, far: reach * 4 });
     this.sun.shadow.camera.updateProjectionMatrix();
     this.controls.minDistance = 60;
@@ -96,11 +125,21 @@ export class Stage {
     this.shadowsChanged();
   }
 
-  /** The spots are those to fit into the view, also of plants that are not there this month. */
-  setPlants(plants: PlantLayer, spots: Map<string, Spot>): void {
+  setGround(ground: Layer, whole: Bounds): void {
+    this.ground?.dispose();
+    this.ground = ground;
+    this.scene.add(ground.group);
+    this.whole = whole;
+    this.shine();
+  }
+
+  /** What is to fit into the view, also of plants that are not there this month. */
+  setSpots(spots: Map<string, Spot>): void {
+    this.spots = spots;
+  }
+  setPlants(plants: PlantLayer): void {
     this.plants?.dispose();
     this.plants = plants;
-    this.spots = spots;
     this.scene.add(plants.group);
     this.shadowsChanged();
   }
@@ -140,7 +179,7 @@ export class Stage {
   resize(width: number, height: number): void {
     if (!width || !height) return; // hidden behind another tab
     this.size = { width, height };
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.style.sharpness));
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
@@ -165,7 +204,7 @@ export class Stage {
     for (const { x, y, z, height } of this.spots.values()) {
       if (x >= part.minX && x <= part.maxX && y >= part.minY && y <= part.maxY) points.push(new Vector3(x, y, z + height));
     }
-    const from = new Vector3(-0.4, -0.95, 0.95).normalize();
+    const from = new Vector3(...this.light.eye).normalize();
     const right = new Vector3().crossVectors(this.camera.up, from).normalize();
     const up = new Vector3().crossVectors(from, right);
     const middle = (axis: Vector3) => {
@@ -310,9 +349,24 @@ export class Stage {
     this.renderer.shadowMap.needsUpdate = true;
     this.redraw();
   }
+  /** While plants are being built, frames wait for that and tell nothing about the device. */
+  isBuilding = false;
+  private waits: number[] = [];
+  /** How long a frame had to wait tells whether the device is still busy with the one before. */
+  private pace(wait: number): void {
+    if (this.isBuilding) this.waits = [];
+    if (this.isBuilding || !this.style.isCinema) return;
+    this.waits.push(wait);
+    if (this.waits.length < SLOW.frames) return;
+    const usual = this.waits.sort((a, b) => a - b)[SLOW.frames / 2] ?? 0;
+    this.waits = [];
+    if (usual > SLOW.wait) this.onSlow();
+  }
   private redraw(): void {
+    const asked = performance.now();
     this.frame ||= requestAnimationFrame(() => {
       this.frame = 0;
+      this.pace(performance.now() - asked);
       this.controls.update(); // lets the view swing out; it calls for the next frame itself
       // Near and far follow the zoom, or thin surfaces would flicker through each other.
       this.camera.near = this.controls.getDistance() / 25;

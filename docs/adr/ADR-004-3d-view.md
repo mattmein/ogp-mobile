@@ -1,6 +1,6 @@
 # ADR-004: A plain 3D view with three.js
 
-**Status:** accepted (owner's choice, December 2026)
+**Status:** accepted (owner's choice, December 2026); a finer look beside this one: ADR-010
 
 **Context.** The plan should also be seen in 3D, with the desktop's plant and tree forms easy to tell
 apart. The desktop builds its 3D plants with Python and Qt Quick 3D, which cannot run in a browser, and
