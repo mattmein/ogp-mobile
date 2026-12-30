@@ -50,7 +50,7 @@ python tools/plant_looks.py <desktop>     # plant table of the 3D view, and its 
 | `src/cloud/` | Google sign-in, picker, Drive client, sync; `photos.ts`: photos and their folders (ADR-006) |
 | `src/store/` | IndexedDB, and `session.ts`: one open plan with its queue; `ledger.ts`: what this device has written; `settings.ts`: its small choices (language, unit, views) |
 | `src/ui/` | Preact components; `rows.ts` holds what the lists show, `details.ts` what the page of a plant shows, `journal.ts` pests, diseases and notes, `tasks.ts` the tasks of a month (ADR-007), `timeline.ts` the time axis and the bars (ADR-005) |
-| `src/view3d/` | 3D view: `looks`/`heights`/`roofs` (desktop rules), `plants`/`garden` (models), `stage` (three.js) |
+| `src/view3d/` | 3D view: `looks`/`heights`/`roofs` (desktop rules), `plants`/`garden` (models), `style` (plain and cinema look), `foliage` (branches and leaves of the cinema view, ADR-010), `stage` (three.js) |
 | `src/data/looks.json` | written by `tools/plant_looks.py`; never edit by hand |
 | `src/data/colors.json`, `names.json` | written by `tools/desktop_golden.py`; never edit by hand |
 | `src/sw.js` | service worker, completed by `vite.config.ts` |

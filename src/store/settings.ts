@@ -1,5 +1,5 @@
 /** Small choices of this device, such as the language. They stay in the browser and are sent nowhere. */
-type Setting = 'lang' | 'unit' | 'last' | 'calendar' | 'plan';
+type Setting = 'lang' | 'unit' | 'last' | 'calendar' | 'plan' | 'cinema';
 
 const keyOf = (setting: Setting) => `ogp-mobile.${setting}`;
 

@@ -228,6 +228,36 @@ canvas.pv-canvas:focus-visible {
   fill: var(--ink);
 }
 
+/* --- the cinema view: a sky behind the garden --------------------------------------- */
+.pv.is-cinema {
+  background: linear-gradient(#bcd3dd, #dfe8e4 48%, #eceadb 78%, #dcd9c3);
+}
+/* Below the switch between 2D and 3D, which belongs to the page around this view. */
+.pv-cinema {
+  position: absolute;
+  top: 64px;
+  right: calc(12px + env(safe-area-inset-right, 0px));
+}
+.pv-growing {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  translate: -50%;
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, #fff 82%, transparent);
+  font-size: 0.85rem;
+  pointer-events: none;
+  /* A garden that is there at once needs no word about it. */
+  animation: pv-appear 0.2s 0.35s both;
+}
+@keyframes pv-appear {
+  from {
+    opacity: 0;
+  }
+}
+
 /* --- controls ---------------------------------------------------------------------- */
 .pv-buttons {
   position: absolute;
