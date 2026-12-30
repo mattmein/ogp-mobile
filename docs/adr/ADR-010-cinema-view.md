@@ -21,8 +21,8 @@ choice.
 - *It grows in short pieces* of about 8 ms with room for fingers in between, one plant model at a time; the old
   picture stays until the new one is ready. Models are kept from month to month as long as they fit.
 - *It gives way by itself.* If half of twelve frames in a row had to wait for more than 45 ms, the garden is
-  built again with fewer leaves, less grass and a coarser picture; there are two such steps. That holds
-  until the app is closed.
+  built again with fewer leaves, less grass and a coarser picture; there are two such steps. On a very slow
+  device four frames are enough to tell. That holds until the app is closed.
 - *Nothing moves in the wind.* A frame is still drawn only after a change, to spare the battery.
 
 **Consequences.**

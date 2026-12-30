@@ -30,8 +30,11 @@ const TAP_TIME = 500; // ms
 /** A finger may miss a plant by this much; a mouse may not. */
 const REACH = { touch: 22, mouse: 4 }; // px
 const INK = 0x33403a;
-/** The cinema view is slow if half of so many frames in a row had to wait for this long. */
-const SLOW = { frames: 12, wait: 45 }; // ms
+/**
+ * The cinema view is slow if half of so many frames in a row had to wait for this long. Where they
+ * wait so long that `patience` is over before, a few are enough to tell.
+ */
+const SLOW = { frames: 12, few: 4, wait: 45, patience: 600 }; // ms
 /** Sun and sky of the two looks; `from` is where the sun stands, `eye` where one looks from at first. */
 const LIGHT = {
   plain: { sun: 0xfff6e6, sunshine: 2.3, from: [-0.55, -0.5, 0.95], sky: 0xf6f9ff, earth: 0xcfcfb8, daylight: 2.1, eye: [-0.4, -0.95, 0.95] },
@@ -357,8 +360,10 @@ export class Stage {
     if (this.isBuilding) this.waits = [];
     if (this.isBuilding || !this.style.isCinema) return;
     this.waits.push(wait);
-    if (this.waits.length < SLOW.frames) return;
-    const usual = this.waits.sort((a, b) => a - b)[SLOW.frames / 2] ?? 0;
+    const { length } = this.waits;
+    const isOver = length >= SLOW.few && this.waits.reduce((sum, ms) => sum + ms, 0) > SLOW.patience;
+    if (length < SLOW.frames && !isOver) return;
+    const usual = this.waits.sort((a, b) => a - b)[Math.floor(length / 2)] ?? 0;
     this.waits = [];
     if (usual > SLOW.wait) this.onSlow();
   }

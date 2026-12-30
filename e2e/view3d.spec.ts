@@ -190,6 +190,7 @@ test.describe('on a sharp screen', () => {
   test.use({ deviceScaleFactor: 2 });
 
   test('leaves something out where the cinema view is too slow', async ({ page }) => {
+    test.slow(); // the point of it
     await to3D(page);
     await cinema(page).tap();
     await grown(page);
@@ -205,7 +206,7 @@ test.describe('on a sharp screen', () => {
     await expect(async () => {
       await page.mouse.move(box.x + 60 + Math.random() * 90, box.y + box.height / 2, { steps: 4 });
       expect(await sharpness()).toBeCloseTo(1.25, 1);
-    }).toPass({ timeout: 25_000 });
+    }).toPass({ timeout: 40_000, intervals: [50] });
     await page.mouse.up();
     await cinema(page).tap(); // the plain view is as sharp as ever
     await expect.poll(sharpness).toBeCloseTo(2, 1);
