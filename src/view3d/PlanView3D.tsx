@@ -8,15 +8,16 @@ import type { ActivityKind, IsoDate } from '../core/types';
 import { translator } from '../i18n';
 import { recall, remember } from '../store/settings';
 import { type PlanViewProps, RoundButton } from '../ui/PlanView';
-import { buildGround, buildPlants, growPlants, Nursery, ringOf, spotsOf } from './garden';
+import { buildGround, growPlants, Nursery, ringOf, spotsOf } from './garden';
 import { heightOf } from './heights';
 import { type Hit, Stage } from './stage';
-import { CINEMA, PLAIN } from './style';
+import { LEVELS } from './style';
+import { Tuner } from './tuner';
 
 const SLICE = 8; // ms of work between two looks at what the fingers do
 
-/** How much this device has to leave out of the cinema view: found out once, kept while the app is open. */
-let slowness = 0;
+/** How much detail this device can draw: found out once, kept while the app is open and for the next visit. */
+const tuner = new Tuner(recall('detail'));
 
 /** Goes through the steps in short pieces. Null if it was given up on the way. */
 async function inSlices<T>(steps: Generator<void, T>, isOver: () => boolean): Promise<T | null> {
@@ -41,10 +42,9 @@ export default function PlanView3D(props: PlanViewProps & { day: IsoDate; onErro
   const stage = useRef<Stage | null>(null);
   const nursery = useRef(new Nursery());
   const [isBroken, setBroken] = useState(false);
-  const [isGrowing, setGrowing] = useState(false);
-  const [isCinema, setCinema] = useState(() => recall('cinema') === 'on');
-  const [step, setStep] = useState(slowness);
-  const style = isCinema ? (CINEMA[step] ?? CINEMA[0]) : PLAIN;
+  const [isGrowing, setGrowing] = useState(true);
+  const [level, setLevel] = useState(tuner.level);
+  const style = LEVELS[level] ?? LEVELS[0];
   const tapped = useRef((_: Hit) => {});
   tapped.current = (hit) => onSelect(hit?.id ?? null);
 
@@ -58,8 +58,9 @@ export default function PlanView3D(props: PlanViewProps & { day: IsoDate; onErro
     let own: Stage;
     try {
       own = new Stage(element, (hit) => tapped.current(hit), () => {
-        slowness = Math.min(slowness + 1, CINEMA.length - 1);
-        setStep(slowness);
+        tuner.giveWay();
+        remember('detail', tuner.note);
+        setLevel(tuner.level);
       });
     } catch {
       setBroken(true);
@@ -100,11 +101,6 @@ export default function PlanView3D(props: PlanViewProps & { day: IsoDate; onErro
     const colors = canvas.current && getComputedStyle(canvas.current);
     const colorOf = (kind: ActivityKind) => new Color(colors?.getPropertyValue(`--act-${kind}`).trim() || '#a3cf9b');
     const options = { day, highlights, absent, area, colorOf, style };
-    if (!isCinema) {
-      layGround();
-      own.setPlants(buildPlants(plan, spots, options));
-      return;
-    }
     // The garden one sees stays until the new one is grown; only at first there is none.
     if (!laid.current) layGround();
     let isOver = false;
@@ -112,20 +108,32 @@ export default function PlanView3D(props: PlanViewProps & { day: IsoDate; onErro
       own.isBuilding = isBusy;
       setGrowing(isBusy);
     };
+    let timing = 0;
+    /** Once the garden is there: is this the right level for this device? */
+    const findLevel = () => {
+      const ms = own.time();
+      const isOther = ms !== null && tuner.time(ms);
+      remember('detail', tuner.note);
+      if (isOther) setLevel(tuner.level); // and the garden grows once more
+      else setBusy(false);
+    };
     setBusy(true);
+    if (tuner.wantsTiming) remember('detail', tuner.note);
     inSlices(growPlants(plan, spots, { ...options, nursery: nursery.current }), () => isOver).then((plants) => {
       if (!plants) return;
       if (isOver) return plants.dispose();
       layGround();
       own.setPlants(plants);
       nursery.current.tidy();
-      setBusy(false);
+      if (tuner.wantsTiming) timing = requestAnimationFrame(findLevel);
+      else setBusy(false);
     }).catch(onError);
     return () => {
       isOver = true;
+      cancelAnimationFrame(timing);
       setBusy(false);
     };
-  }, [plan, spots, day, isCinema ? null : highlights, absent, area, ground]);
+  }, [plan, spots, day, highlights, absent, area, ground]);
 
   const target = (area && boundsOfArea(shapes, plan, area)) || boundsOf(shapes) || sheet;
   const lastFocus = useRef<string | null | undefined>(undefined);
@@ -148,16 +156,9 @@ export default function PlanView3D(props: PlanViewProps & { day: IsoDate; onErro
   }, [selectedId, spots, shapes]);
 
   if (isBroken) return <p class="pv-broken muted">{t('no3d')}</p>;
-  const toggle = () => {
-    remember('cinema', isCinema ? null : 'on');
-    setCinema(!isCinema);
-  };
   return (
-    <div class={`pv${isCinema ? ' is-cinema' : ''}`} aria-busy={isGrowing}>
+    <div class={`pv${style.isFine ? ' is-fine' : ''}`} aria-busy={isGrowing} data-level={level}>
       <canvas ref={canvas} class="pv-canvas" tabIndex={0} role="img" aria-label={t('gardenPlan3d')} />
-      <div class="switch pv-cinema">
-        <button type="button" aria-pressed={isCinema} onClick={toggle}>{t('cinema')}</button>
-      </div>
       {isGrowing && <p class="pv-growing" role="status">{t('growing')}</p>}
       <div class="pv-buttons">
         <RoundButton label={t('zoomIn')} icon="M12 5v14M5 12h14" onClick={() => stage.current?.zoomBy(1.6)} />

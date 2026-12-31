@@ -1,11 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 
+const FOR_EVER = 9_999_999_999_999; // no higher level is tried before
+
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', (error) => {
     throw error;
   });
   await page.clock.setFixedTime(new Date('2027-07-10T12:00:00+02:00'));
+  // The lowest level of detail, unless a test asks for another: it is quick, and the same everywhere.
+  await page.addInitScript((note) => {
+    if (!localStorage.getItem('ogp-mobile.detail')) localStorage.setItem('ogp-mobile.detail', note);
+  }, `0 ${FOR_EVER}`);
   await page.goto('./');
   await page.locator('input[type=file]').setInputFiles('tests/fixtures/plans/family-garden.de.ogp');
 });
@@ -14,7 +20,18 @@ const canvas = (page: Page) => page.getByRole('img', { name: 'Gartenplan in 3D' 
 const to3D = async (page: Page) => {
   await page.getByRole('button', { name: 'Plan in 3D' }).click();
   await expect(canvas(page)).toBeVisible();
+  await grown(page);
 };
+const view = (page: Page) => page.locator('.pv');
+const grown = (page: Page) => expect(view(page)).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+/** A device that takes so many milliseconds for every picture, as far as the app can tell. */
+const pretend = (page: Page, ms: number) =>
+  page.evaluate((step) => {
+    let now = 0;
+    performance.now = () => (now += step);
+  }, ms);
+const noteOf = (page: Page) => page.evaluate(() => localStorage.getItem('ogp-mobile.detail'));
+const setNote = (page: Page, note: string) => page.evaluate((text) => localStorage.setItem('ogp-mobile.detail', text), note);
 /** `below`: how far below the middle, as a share of the height. */
 const tapMiddle = async (page: Page, below = 0) => {
   const box = await canvas(page).boundingBox();
@@ -149,72 +166,102 @@ test('takes over colours given on the desktop, also in 2D', async ({ page }) => 
   expect(await fills()).toHaveLength(3); // and the app's own for all the others
 });
 
-const cinema = (page: Page) => page.getByRole('button', { name: 'Kino', exact: true });
-const grown = (page: Page) => expect(page.locator('.pv')).toHaveAttribute('aria-busy', 'false', { timeout: 20_000 });
+test('finds out how much detail the device can draw, and remembers it', async ({ page }) => {
+  await setNote(page, ' '); // as on a first visit
+  await pretend(page, 1);
+  await to3D(page);
+  await expect(view(page)).toHaveAttribute('data-level', '4');
+  await grown(page);
+  expect(await noteOf(page)).toBe('4');
 
-test('grows a finer garden on request and remembers that', async ({ page }) => {
+  // The plan and its 3D view are there again at once, but now everything takes long.
+  await page.addInitScript(() => {
+    let now = 0;
+    performance.now = () => (now += 90);
+  });
+  await page.reload();
+  await expect(view(page)).toHaveAttribute('data-level', '0', { timeout: 30_000 });
+  await grown(page);
+  expect(await noteOf(page)).toMatch(/^0 \d+$/);
+});
+
+test('draws a fine garden with its seasons, and lets a finger choose a bed', async ({ page }) => {
   // The graphics card's own complaints, such as a pattern it cannot read, are only written down.
   const complaints: string[] = [];
   page.on('console', (message) => {
     if (message.type() === 'error' && /three|webgl|shader/i.test(message.text())) complaints.push(message.text());
   });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await setNote(page, `3 ${FOR_EVER}`);
+  await pretend(page, 0.5);
   await to3D(page);
-  await expect(cinema(page)).toHaveAttribute('aria-pressed', 'false');
-  const plain = await picture(page);
-  await cinema(page).tap();
-  await expect(cinema(page)).toHaveAttribute('aria-pressed', 'true');
-  await grown(page);
+  await expect(view(page)).toHaveAttribute('data-level', '3');
   const july = await picture(page);
-  expect(july).not.toBe(plain);
   await page.getByRole('button', { name: /^Januar 2027/ }).click();
   await grown(page);
   expect(await picture(page)).not.toBe(july);
 
-  await page.reload();
-  await expect(cinema(page)).toHaveAttribute('aria-pressed', 'true');
-  await grown(page);
-  expect(complaints).toEqual([]);
-  await cinema(page).tap();
-  await expect(cinema(page)).toHaveAttribute('aria-pressed', 'false');
-});
-
-test('answers a finger and comes to rest in the cinema view, too', async ({ page }) => {
-  await to3D(page);
-  await cinema(page).tap();
-  await grown(page);
   await page.getByRole('button', { name: 'Ganzer Garten' }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^Hochbeet 1/ }).click();
   await grown(page);
   await page.waitForTimeout(700);
-  await tapMiddle(page, 0.06); // one looks at it from lower down, so the bed is there
+  await tapMiddle(page);
   await expect(page.locator('.info')).toContainText('Hochbeet 1');
-  await grown(page);
   await expect.poll(() => framesOf(page), { timeout: 15_000 }).toBe(0);
+  expect(complaints).toEqual([]);
+});
+
+test('leaves something out where the view jerks under a finger', async ({ page }) => {
+  await setNote(page, `2 ${FOR_EVER}`);
+  await pretend(page, 0.5);
+  await to3D(page);
+  await expect(view(page)).toHaveAttribute('data-level', '2');
+  await page.evaluate(() => {
+    const [clock, real] = [performance.now.bind(performance), window.requestAnimationFrame];
+    let late = 0;
+    performance.now = () => clock() + late;
+    window.requestAnimationFrame = (callback) => real.call(window, (now) => {
+      late += 80;
+      callback(now);
+    });
+  });
+  const box = await canvas(page).boundingBox();
+  if (!box) throw new Error('no canvas');
+  await page.mouse.move(box.x + 60, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(async () => {
+    await page.mouse.move(box.x + 60 + Math.random() * 90, box.y + box.height / 2, { steps: 4 });
+    expect(await view(page).getAttribute('data-level')).toBe('1');
+  }).toPass({ timeout: 40_000, intervals: [50] });
+  await page.mouse.up();
+  expect(await noteOf(page)).toMatch(/^1 \d+$/);
 });
 
 test.describe('on a sharp screen', () => {
   test.use({ deviceScaleFactor: 2 });
 
-  test('leaves something out where the cinema view is too slow', async ({ page }) => {
-    test.slow(); // the point of it
-    await to3D(page);
-    await cinema(page).tap();
-    await grown(page);
-    const sharpness = () => canvas(page).evaluate((el) => (el as HTMLCanvasElement).width / el.clientWidth);
+  test('is coarser only while it moves, and only where drawing takes long', async ({ page }) => {
     await page.evaluate(() => {
-      const real = window.requestAnimationFrame;
-      window.requestAnimationFrame = (callback) => real.call(window, () => setTimeout(() => callback(performance.now()), 80));
+      const { prototype } = WebGL2RenderingContext;
+      const real = prototype.readPixels;
+      prototype.readPixels = function (this: WebGL2RenderingContext, ...rest: unknown[]) {
+        const begun = performance.now();
+        while (performance.now() - begun < 60);
+        Reflect.apply(real, this, rest);
+      } as typeof real;
     });
+    await to3D(page);
+    const sharpness = () => canvas(page).evaluate((el) => (el as HTMLCanvasElement).width / el.clientWidth);
+    expect(await sharpness()).toBeCloseTo(2, 1);
     const box = await canvas(page).boundingBox();
     if (!box) throw new Error('no canvas');
     await page.mouse.move(box.x + 60, box.y + box.height / 2);
     await page.mouse.down();
     await expect(async () => {
       await page.mouse.move(box.x + 60 + Math.random() * 90, box.y + box.height / 2, { steps: 4 });
-      expect(await sharpness()).toBeCloseTo(1.25, 1);
-    }).toPass({ timeout: 40_000, intervals: [50] });
+      expect(await sharpness()).toBeCloseTo(1, 1);
+    }).toPass({ timeout: 20_000, intervals: [50] });
     await page.mouse.up();
-    await cinema(page).tap(); // the plain view is as sharp as ever
-    await expect.poll(sharpness).toBeCloseTo(2, 1);
+    await expect.poll(sharpness, { timeout: 20_000 }).toBeCloseTo(2, 1);
   });
 });

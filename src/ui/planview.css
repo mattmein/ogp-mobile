@@ -228,15 +228,9 @@ canvas.pv-canvas:focus-visible {
   fill: var(--ink);
 }
 
-/* --- the cinema view: a sky behind the garden --------------------------------------- */
-.pv.is-cinema {
+/* --- the 3D view: a sky behind the garden where there are leaves ----------------------- */
+.pv.is-fine {
   background: linear-gradient(#bcd3dd, #dfe8e4 48%, #eceadb 78%, #dcd9c3);
-}
-/* Below the switch between 2D and 3D, which belongs to the page around this view. */
-.pv-cinema {
-  position: absolute;
-  top: 64px;
-  right: calc(12px + env(safe-area-inset-right, 0px));
 }
 .pv-growing {
   position: absolute;

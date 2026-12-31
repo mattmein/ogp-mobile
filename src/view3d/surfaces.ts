@@ -1,5 +1,5 @@
 /**
- * What a surface of the cinema view is made of. The patterns are worked out by the graphics card
+ * What a surface is made of, on all levels but the lowest. The patterns are worked out by the graphics card
  * from a place on the surface in centimetres, so there are no pictures to load, a plank is as
  * wide on a small terrace as on a large one, and the colour stays the one of the object.
  */

@@ -23,7 +23,7 @@ import { lookOf, seasonOf } from './looks';
 import { clip, Mesh, mix, shade } from './mesh';
 import { buildPlant, type Foliage, foliageOf, PLAIN_FOLIAGE, random, slimmest } from './plants';
 import { ccw, ridgeOfGlass, type Roof, roofOf, widened } from './roofs';
-import { type Palette, PLAIN, type Style } from './style';
+import { LEVELS, type Palette, type Style } from './style';
 import { BARE, patternOf, type Surface } from './surfaces';
 
 /** The colour somebody has given an object, else ours; a sheer one lets the ground through. */
@@ -346,7 +346,7 @@ function blocksOf(points: Point[], width: number): Point[][] {
     return [[corner(a, -from, -1), corner(b, to, -1), corner(b, to, 1), corner(a, -from, 1)]];
   });
 }
-/** Hedges of the cinema view, all their leaves in one model. */
+/** Hedges with leaves, all of them in one model. */
 function clippedHedges(blocks: HedgeBlock[], most: number): Mesh {
   const m = new Mesh(true);
   const areaOf = ({ ring, top }: HedgeBlock) =>
@@ -485,12 +485,12 @@ export function levelsOf(surfaces: Drawable[]): Map<string, number> {
 }
 
 /** What does not change with the months. Beds are meshes of their own, so they can be hit. */
-export function buildGround(plan: PlanModel, shapes: Drawable[], day: IsoDate, style = PLAIN): Layer {
+export function buildGround(plan: PlanModel, shapes: Drawable[], day: IsoDate, style: Style = LEVELS[0]): Layer {
   const c = style.colors;
   const out = layer(style);
   const raws = rawsOf(plan);
-  const m = new Mesh(false, style.isCinema);
-  const [glass, frame] = [new Mesh(), new Mesh(style.isCinema)];
+  const m = new Mesh(false, style.isFine);
+  const [glass, frame] = [new Mesh(), new Mesh(style.isFine)];
   const hedges: HedgeBlock[] = [];
   const ridgeOf = (raw: RawObject): Point[] | null => {
     const ridge = shapes.find((s) => s.id === raw.metadata?.ridge_item_id);
@@ -498,9 +498,9 @@ export function buildGround(plan: PlanModel, shapes: Drawable[], day: IsoDate, s
   };
   const { width, height } = plan.canvas;
   m.prism([{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }], -14, 0, shade(c.ground, 0.92), c.ground);
-  /** The pattern somebody chose for an object, and the colour it has by itself: only in the cinema view. */
+  /** The pattern somebody chose for an object, and the colour it has by itself: not on the lowest level. */
   const skinOf = (d: Drawable, raw: RawObject, color: Color): Skin => {
-    const look = style.isCinema ? patternOf(raw) : undefined;
+    const look = style.isFine ? patternOf(raw) : undefined;
     const paint = d.kind === 'polyline' ? d.line : d.fill;
     if (!look) return { color: own(c, paint, color), surface: BARE };
     const [kind, tone] = look;
@@ -519,7 +519,7 @@ export function buildGround(plan: PlanModel, shapes: Drawable[], day: IsoDate, s
       if (d.objectType === 'ROOF_RIDGE' || d.objectType === 'STRING_LIGHTS') continue;
       if (d.category === 'hedge') {
         const [width, green] = [Math.max(d.strokeWidth, 50), own(c, d.line, c.hedge)];
-        if (style.isCinema) hedges.push(...blocksOf(d.points, width).map((ring) => ({ ring, top: top || 150, green })));
+        if (style.isFine) hedges.push(...blocksOf(d.points, width).map((ring) => ({ ring, top: top || 150, green })));
         else hedge(c, m, d.points, width, top || 150, green);
       } else if (d.objectType === 'FENCE' || d.objectType === 'WALL') {
         fence(c, m, d.points, top, d.objectType === 'WALL' ? 'STONE_WALL' : kind, d.line);
@@ -537,7 +537,7 @@ export function buildGround(plan: PlanModel, shapes: Drawable[], day: IsoDate, s
     const ring = ringOf(d);
     if (ring.length < 3) continue;
     if (d.role === 'bed') {
-      const bed = new Mesh(false, style.isCinema);
+      const bed = new Mesh(false, style.isFine);
       const soil = surfaceOf(raw, day);
       if (d.objectType === 'TRELLIS') furniture(c, bed, d, ring, top, c.wood);
       else if (d.objectType === 'POND_POOL') {
@@ -566,13 +566,13 @@ export function buildGround(plan: PlanModel, shapes: Drawable[], day: IsoDate, s
         const roof = roofOf({ kind: d.objectType, raw, ring, turn: d.turn, ridge: ridgeOf(raw), height: top });
         const isFlat = roof?.style === 'flat';
         // As on the desktop: a house's colour is its roof seen from above, a shed's that of its walls.
-        const covering = isHouse ? c.roof : style.isCinema ? c.shingle : shade(c.roof, 0.92);
+        const covering = isHouse ? c.roof : style.isFine ? c.shingle : shade(c.roof, 0.92);
         const tiles = isFlat ? shade(c.stone, 1.04) : covering;
         const roofing: Surface = isFlat ? flatRoof(skinOf(d, raw, tiles).surface) : { kind: isHouse ? 'tiles' : 'shingles' };
         const walls: Skin = isHouse ? { color: c.house, surface: { kind: 'plaster' } } : { color: own(c, d.fill, c.wood), surface: CLADDING };
         const color = isHouse || isFlat ? own(c, d.fill, tiles) : tiles;
         building(c, m, ring, top, roof, walls, { color, surface: roofing });
-        if (!style.isCinema || !roof) break;
+        if (!style.isFine || !roof) break;
         drawOpenings(c, m, openingsOf(d.objectType, ring, d.turn, roof, shapes));
         if (isFlat) break;
         ridgeTiles(m, roof, color);
@@ -585,7 +585,7 @@ export function buildGround(plan: PlanModel, shapes: Drawable[], day: IsoDate, s
         break;
       case 'hedge': {
         const green = own(c, d.fill, c.hedge);
-        if (style.isCinema) {
+        if (style.isFine) {
           hedges.push({ ring, top, green });
           break;
         }
@@ -606,7 +606,7 @@ export function buildGround(plan: PlanModel, shapes: Drawable[], day: IsoDate, s
   }
   out.put(m.geometry(), []);
   if (hedges.length) out.put(clippedHedges(hedges, style.leaves / 16).geometry(), [], { places: [new Matrix4()] });
-  if (style.isCinema) for (const { tuft, ...how } of grassOf(plan, shapes, c, style.tufts)) out.putThrough(tuft.geometry(), 'grass', how);
+  if (style.isFine) for (const { tuft, ...how } of grassOf(plan, shapes, c, style.tufts)) out.putThrough(tuft.geometry(), 'grass', how);
   if (frame.triangles) out.putThrough(frame.geometry(), 'frame');
   if (glass.triangles) out.putThrough(glass.geometry(), 'glass');
   return out;
@@ -624,6 +624,23 @@ export interface PlantOptions {
   style?: Style;
   /** Where the models come from, if they are to be used again. */
   nursery?: Nursery;
+}
+
+const RING = 40; // cm: a wider mark is only a ring
+/** What a plant with work to do stands on, made for a radius of 1. */
+function markOf(color: Color, isRing: boolean, isFine: boolean): Mesh {
+  const m = new Mesh(isFine);
+  if (!isRing) {
+    m.plate([0, 0, 0], 1, color, { sides: 20 });
+    return m;
+  }
+  const high = 9; // cm, so it is seen in the grass; lower in a bed
+  const at = (i: number, r: number, z: number) => [r * Math.cos((i / 48) * 2 * Math.PI), r * Math.sin((i / 48) * 2 * Math.PI), z] as const;
+  for (let i = 0; i < 48; i += 1) {
+    m.quad(at(i, 0.9, high), at(i, 1, high), at(i + 1, 1, high), at(i + 1, 0.9, high), color);
+    for (const r of [0.9, 1]) m.quad(at(i, r, 0), at(i + 1, r, 0), at(i + 1, r, high), at(i, r, high), shade(color, 0.85));
+  }
+  return m;
 }
 
 /** Grown models outlive the garden they were made for: most trees look the same next month. */
@@ -676,19 +693,17 @@ export function spotsOf(plan: PlanModel, shapes: Drawable[], day: IsoDate): Map<
 const stepped = (value: number, base: number) => base ** Math.round(Math.log(value) / Math.log(base));
 
 /**
- * All plants, one model for each kind. It pauses after every model, because in the cinema view
- * they take a while: whoever calls it decides when to go on.
+ * All plants, one model for each kind. It pauses after every model, because trees with
+ * leaves take a while: whoever calls it decides when to go on.
  */
 export function* growPlants(plan: PlanModel, spots: Map<string, Spot>, options: PlantOptions): Generator<void, PlantLayer> {
-  const { day, absent, area, colorOf, style = PLAIN, nursery } = options;
-  // The cinema view is there to be looked at: it marks nothing.
-  const highlights: PlantOptions['highlights'] = style.isCinema ? new Map() : options.highlights;
+  const { day, highlights, absent, area, colorOf, style = LEVELS[0], nursery } = options;
   const out = layer(style, Boolean(nursery));
   const raws = rawsOf(plan);
   const shown = new Set<string>();
   type Kind = { build: (foliage?: Foliage) => Mesh; foliage: Foliage; isPale: boolean; ids: string[]; places: Matrix4[]; tints: Color[] };
   const kinds = new Map<string, Kind>();
-  const marks = new Map<ActivityKind, Matrix4[]>();
+  const marks = new Map<string, { work: ActivityKind; isRing: boolean; places: Matrix4[] }>();
   const up = new Vector3(0, 0, 1);
   let leaves = 0;
   [...spots].forEach(([id, spot], index) => {
@@ -697,16 +712,19 @@ export function* growPlants(plan: PlanModel, spots: Map<string, Spot>, options: 
     if (!plant || !raw) return;
     const tint = ownFill(raw)?.color;
     const look = { ...lookOf(raw, plant), ...(tint && { tint }) };
-    const foliage = style.isCinema ? foliageOf(look, stepped(spot.radius, 1.5)) : PLAIN_FOLIAGE;
+    const foliage = style.isFine ? foliageOf(look, stepped(spot.radius, 1.5)) : PLAIN_FOLIAGE;
     // Also of those that are not shown now, or a tree would change with its neighbours.
     leaves += foliage.leaves;
     if (!isIn(area, plant)) return;
     const [work] = highlights.get(id) ?? [];
     if (work) {
-      // A coloured plate under the plant, seen from every side.
+      // A coloured plate under the plant, seen from every side; around a big one in the grass a ring.
       const r = Math.max(spot.radius * 1.3, 7);
-      const flat = new Matrix4().compose(new Vector3(spot.x, spot.y, spot.z + FLOOR + 0.4 + (index % 9) * 0.06), new Quaternion(), new Vector3(r, r, 1));
-      marks.set(work, [...(marks.get(work) ?? []), flat]);
+      const flat = new Matrix4().compose(new Vector3(spot.x, spot.y, spot.z + FLOOR + 0.4 + (index % 9) * 0.06), new Quaternion(), new Vector3(r, r, plant.bedId ? 0.3 : 1));
+      const isRing = style.isFine && r > RING;
+      const mark = marks.get(`${work}|${isRing}`) ?? { work, isRing, places: [] };
+      marks.set(`${work}|${isRing}`, mark);
+      mark.places.push(flat);
     }
     if (work || !absent.has(id)) shown.add(id);
     if (absent.has(id)) return;
@@ -719,7 +737,7 @@ export function* growPlants(plan: PlanModel, spots: Map<string, Spot>, options: 
       bloom: season.bloom > 0.35 ? 1 : 0,
       ripe: season.ripe > 0.35 ? 1 : 0,
     };
-    const isPale = highlights.size > 0 && !work;
+    const isPale = !style.isFine && highlights.size > 0 && !work;
     const rand = random(index * 31 + Math.round(spot.x) * 7 + Math.round(spot.y));
     const variant = look.form === 'canopy' ? index % 2 : 0;
     const key = [raw.plant_species, raw.plant_category, plant.objectType, h, Object.values(rough), isPale, variant, tint, foliage.leaf].join('|');
@@ -730,23 +748,23 @@ export function* growPlants(plan: PlanModel, spots: Map<string, Spot>, options: 
     const turn = look.form === 'flower' ? (rand() - 0.5) * 0.7 : rand() * 2 * Math.PI;
     const size = new Vector3(radius, radius, spot.height / h);
     kind.places.push(new Matrix4().compose(new Vector3(spot.x, spot.y, spot.z), new Quaternion().setFromAxisAngle(up, turn), size));
-    if (style.isCinema) kind.tints.push(new Color().setScalar(0.92 + 0.16 * rand()));
+    if (style.isFine) kind.tints.push(new Color().setScalar(0.92 + 0.16 * rand()));
   });
-  const share = style.leaves / Math.max(style.leaves, leaves);
+  const share = Math.min(style.lush, style.leaves / Math.max(1, leaves));
   let isDone = false;
   try {
     for (const [key, { build, foliage, isPale, ids, places, tints }] of kinds) {
       const model = (name: string, of?: Foliage) => (nursery ? nursery.get(name, () => build(of)) : build(of).geometry());
-      if (style.isCinema) {
+      if (style.isFine) {
         const fitted = { leaves: foliage.leaves * share, leaf: foliage.leaf / Math.sqrt(share) };
-        out.put(model(`${key}|${share.toFixed(2)}`, fitted), ids, { places, tints, touch: model(`${key}|touch`) });
+        out.put(model(`${key}|${share.toFixed(2)}`, fitted), ids, { places, tints, touch: model(key) });
       } else out.put(model(key), ids, { places, isPale });
       yield;
     }
-    for (const [kind, places] of marks) {
-      const plate = new Mesh();
-      plate.plate([0, 0, 0], 1, colorOf(kind), { sides: 20 });
-      out.put(plate.geometry(), [], { places });
+    for (const [key, { work, isRing, places }] of marks) {
+      const build = () => markOf(colorOf(work), isRing, style.isFine);
+      const name = `mark|${key}|${style.isFine}`;
+      out.put(nursery ? nursery.get(name, build) : build().geometry(), [], { places });
     }
     isDone = true;
   } finally {

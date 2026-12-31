@@ -15,13 +15,14 @@ Kleine Web-App für Handy und Tablet, die Pläne von
   Datum und Beet. Der aktuelle Monat beginnt mit dem, was überfällig ist. Haken und Aufgaben stehen auch am
   Computer, und umgekehrt.
 - **Plan:** der Garten in 2D, zum Verschieben und Zoomen. Was im gewählten Monat ansteht, ist farbig.
-  Der Schalter *2D | 3D* zeigt ihn als schlichtes Modell: mit einem Finger drehen, mit zwei Fingern
+  Der Schalter *2D | 3D* zeigt ihn als Modell: mit einem Finger drehen, mit zwei Fingern
   zoomen und verschieben. Blüte, Früchte und Herbstlaub richten sich nach dem Monat.
   In ein Gewächshaus sieht und tippt man hinein. Farben, die du am Computer vergibst, gelten auch hier.
-  Der Knopf *Kino* zeigt den Garten feiner: verzweigte Bäume mit einzelnen Blättern, Gras und warmes
-  Licht, Häuser mit Dachziegeln, Fenstern und Türen, dazu Holz, Kies und Steinplatten, wie sie im Plan
-  stehen. Dort fehlen die farbigen Markierungen, und es braucht mehr Rechenleistung. Fenster und Türen
-  stehen nicht im Plan: Die App setzt sie nach denselben Regeln wie Open Garden Planner am Computer.
+  Wie fein das Modell ist, richtet sich nach dem Gerät. Die App misst beim Öffnen kurz, wie schnell es
+  zeichnet, und merkt sich das: Ein starkes Tablet zeigt verzweigte Bäume mit einzelnen Blättern, Gras,
+  Häuser mit Dachziegeln, Fenstern und Türen, dazu Holz, Kies und Steinplatten, wie sie im Plan stehen.
+  Schwächere Geräte zeigen weniger Blätter und Gras, sehr schwache ein schlichtes Modell. Fenster und
+  Türen stehen nicht im Plan: Die App setzt sie nach denselben Regeln wie Open Garden Planner am Computer.
 - **Details:** Eine Pflanze antippen, dann *Details*: Termine, Ernte, Sorte, Pflanzdatum, Notizen, Standort,
   Pflege, Aussaat und Wuchs auf einer eigenen Seite, so wie sie am Computer eingetragen sind.
 - **Ernte:** Erträge für Pflanzen, Bäume und Beete eintragen. Sie stehen danach im Plan und
@@ -101,7 +102,7 @@ Konten und steht noch aus:
 - Fotos beim echten Google Drive: ob die App nach der Wahl des Ordners wirklich hineinschreiben darf,
 - die Kamera und die Fotoauswahl auf echten Geräten,
 - Bedienung und Tastatur auf einem echten iPhone, iPad und Android-Gerät,
-- wie flüssig die 3D-Ansicht auf echten Geräten läuft, vor allem mit *Kino*.
+- wie flüssig die 3D-Ansicht auf echten Geräten läuft und ob die App dort die passende Stufe wählt.
 
 Bitte zuerst mit einer **Kopie** des Plans ausprobieren.
 

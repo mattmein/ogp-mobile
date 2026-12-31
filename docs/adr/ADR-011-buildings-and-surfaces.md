@@ -1,6 +1,6 @@
 # ADR-011: Buildings and surfaces of the cinema view
 
-**Status:** accepted (owner's request, December 2026)
+**Status:** accepted (owner's request, December 2026); cinema view now means levels 1 to 4 of ADR-012
 
 **Context.** Beside the grown trees of the cinema view (ADR-010) the buildings looked like boxes: smooth
 walls, a smooth roof, and every terrace, path and wall in one flat colour. The plan holds outline, height,

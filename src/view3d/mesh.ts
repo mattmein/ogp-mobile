@@ -61,10 +61,10 @@ const twice = <A extends Float32Array | Uint16Array | Int8Array>(old: A): A => {
 };
 
 /**
- * `isFine` is for the cinema view: more corners, and normals that make a shape look round.
+ * `isFine` is for all levels but the lowest: more corners, and normals that make a shape look round.
  * Colours and normals are packed, for a garden may have a million corners; they take whole
  * words of four bytes, or the graphics card would have to repack them. `hasSurfaces` is for the
- * ground and the buildings of the cinema view: each corner also knows what it is made of.
+ * ground and the buildings there: each corner also knows what it is made of.
  */
 export class Mesh {
   private corners = 0;

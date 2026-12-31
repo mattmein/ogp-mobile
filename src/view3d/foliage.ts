@@ -1,5 +1,5 @@
 /**
- * What grows in the cinema view: limbs that branch until they fill the crown, and single
+ * What grows on all levels but the lowest: limbs that branch until they fill the crown, and single
  * leaves. As in plants.ts a plant's radius is 1 and its height `h`.
  */
 import type { Color } from 'three';
