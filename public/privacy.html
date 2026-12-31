@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'" />
+    <title>Datenschutz – Gartenplan</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <style>
+      body {
+        margin: 0 auto;
+        padding: 1.5rem max(1.25rem, env(safe-area-inset-left)) 3rem;
+        max-width: 40rem;
+        background: #f1f4ea;
+        color: #2f3b2c;
+        font: 1rem/1.55 system-ui, sans-serif;
+      }
+      h1 { font-size: 1.5rem; }
+      h2 { margin-top: 1.75rem; font-size: 1.1rem; }
+      li { margin-bottom: 0.4rem; }
+      a { color: #3f6338; }
+      hr { margin: 2.5rem 0; border: 0; border-top: 1px solid #cdd6c0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="./">Gartenplan</a> · <a href="#en">English</a></p>
+
+    <h1>Datenschutz</h1>
+    <p>
+      Gartenplan zeigt Gartenpläne aus Open Garden Planner auf Handy und Tablet und trägt Ernten darin ein.
+      Die App hat keinen eigenen Server. Sie enthält keine Werbung und keine Nutzungsauswertung. Wer sie
+      veröffentlicht, bekommt von deinen Plänen und deinem Google-Konto nichts zu sehen.
+    </p>
+
+    <h2>Daten aus Google Drive</h2>
+    <ul>
+      <li>
+        Die App nutzt Google Drive nur, wenn du dich anmeldest. Sie bittet um eine einzige Berechtigung
+        (<code>drive.file</code>): Dateien, die du in der App auswählst. Den Rest deiner Ablage kann sie nicht lesen.
+      </li>
+      <li>
+        Von der gewählten Datei liest sie Inhalt, Name, Versionen, Zeitpunkt der Änderung und den Anzeigenamen der
+        Person, die zuletzt gespeichert hat. Damit zeigt sie den Plan und gleicht Ernteeinträge ab.
+      </li>
+      <li>Sie schreibt nur die Ernten, die du einträgst, änderst oder löschst, in diese Datei zurück.</li>
+      <li>
+        Diese Daten gehen nur zwischen deinem Gerät und Google hin und her. Sie werden nicht verkauft und an
+        niemanden sonst weitergegeben. Wer Zugriff auf die Datei hat, sieht auch die Ernteeinträge.
+      </li>
+    </ul>
+
+    <h2>Daten auf deinem Gerät</h2>
+    <p>
+      Damit die App ohne Netz funktioniert, liegen geöffnete Pläne, noch nicht abgeglichene Einträge und Einstellungen
+      im Speicher des Browsers. Das Papierkorb-Symbol neben einem Plan entfernt ihn vom Gerät. Die Google-Anmeldung
+      gilt etwa eine Stunde und wird beim Schließen der App verworfen.
+    </p>
+
+    <h2>Andere Dienste</h2>
+    <p>
+      Die Seiten der App liefert GitHub Pages aus. Anmeldung, Dateiauswahl und Speicher kommen von Google. Beide
+      verarbeiten dabei technische Daten wie die IP-Adresse nach ihren eigenen Regeln:
+      <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a>,
+      <a href="https://policies.google.com/privacy?hl=de">Google</a>.
+    </p>
+
+    <h2>Zugriff zurückziehen und Fragen</h2>
+    <p>
+      Den Zugriff der App beendest du in deinem Google-Konto unter
+      <a href="https://myaccount.google.com/connections">Verbindungen</a>. Fragen kannst du
+      <a href="https://github.com/mattmein/ogp-mobile/issues">auf GitHub</a> stellen; der Beitrag dort ist öffentlich.
+    </p>
+    <p>Stand: 26. Dezember 2026</p>
+
+    <hr />
+
+    <section id="en" lang="en">
+      <h1>Privacy</h1>
+      <p>
+        Gartenplan shows garden plans made with Open Garden Planner on phones and tablets and records harvests in them.
+        The app has no server of its own, no advertising and no analytics. Its publisher sees nothing of your plans or
+        your Google account.
+      </p>
+
+      <h2>Data from Google Drive</h2>
+      <ul>
+        <li>
+          The app uses Google Drive only if you sign in. It asks for a single permission (<code>drive.file</code>): files
+          that you pick in the app. It cannot read the rest of your Drive.
+        </li>
+        <li>
+          From the picked file it reads the content, name, versions, time of change and the display name of the person who
+          saved last. It uses them to show the plan and to sync harvest entries.
+        </li>
+        <li>It writes back only the harvests that you add, change or delete.</li>
+        <li>
+          This data travels only between your device and Google. It is not sold and not passed on to anyone else. Everyone
+          with access to the file also sees the harvest entries.
+        </li>
+      </ul>
+
+      <h2>Data on your device</h2>
+      <p>
+        So that the app works offline, opened plans, entries that are not synced yet and settings are kept in the browser's
+        storage. The bin icon next to a plan removes it from the device. The Google sign-in lasts about an hour and is
+        dropped when the app is closed.
+      </p>
+
+      <h2>Other services</h2>
+      <p>
+        GitHub Pages delivers the pages of the app. Sign-in, file picker and storage are Google's. Both process technical
+        data such as the IP address under their own rules:
+        <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a>,
+        <a href="https://policies.google.com/privacy?hl=en">Google</a>.
+      </p>
+
+      <h2>Withdrawing access, questions</h2>
+      <p>
+        You end the app's access in your Google Account under
+        <a href="https://myaccount.google.com/connections">Connections</a>. You can ask questions
+        <a href="https://github.com/mattmein/ogp-mobile/issues">on GitHub</a>; what you post there is public.
+      </p>
+      <p>Last changed: 26 December 2026</p>
+    </section>
+  </body>
+</html>

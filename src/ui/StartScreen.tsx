@@ -109,6 +109,9 @@ export function StartScreen(props: {
         <button type="button" class="text-button" lang={lang === 'de' ? 'en' : 'de'} onClick={props.onLang}>
           {t('language')}
         </button>
+        <a class="text-button" href={lang === 'de' ? './privacy.html' : './privacy.html#en'} target="_blank" rel="noopener">
+          {t('privacy')}
+        </a>
         <a class="text-button" href="./third-party-licenses.txt" target="_blank" rel="noopener">
           {t('licenses')}
         </a>
