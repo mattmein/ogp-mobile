@@ -4,16 +4,19 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type Area, membersOf } from '../core/areas';
 import {
   type Bounds,
+  type Category,
   boundsOf,
   boundsOfArea,
   type Drawable,
   drawables,
   hitTest,
+  isOn,
   middleOf,
   type Point,
 } from '../core/geometry';
 import { bedLabel, plantLabel } from '../core/names';
 import type { ActivityKind, Lang, PlanModel } from '../core/types';
+import type { SunMap } from '../sun/map';
 import { translator } from '../i18n';
 import { areaLabel } from './AreaPicker';
 import { clampView, fitTo, panBy, type Size, toContent, useGestures, type View } from './gestures';
@@ -35,7 +38,9 @@ export interface PlanViewProps {
 export interface Pin extends Point {
   id: string;
 }
-interface PinProps {
+interface FlatProps {
+  /** Under everything; the surfaces of the garden are outlines then. */
+  sun: SunMap | null;
   /** Notes of the journal: only the flat view shows them. */
   pins: Pin[];
   onPin: (id: string) => void;
@@ -138,7 +143,7 @@ function draw(d: Drawable, index: number, look: Look): VNode | null {
 
 interface Label {
   text: string;
-  kind: 'bed' | 'plant' | 'faded' | 'note';
+  kind: 'bed' | 'plant' | 'faded' | 'note' | 'hours';
   /** Its middle (a note: its top left corner) in centimetres, Y down. */
   at: Point;
   size: number;
@@ -147,12 +152,17 @@ interface Label {
 }
 interface LabelSource extends Pick<PlanViewProps, 'plan' | 'lang' | 'highlights' | 'selectedId'> {
   shown: Drawable[];
+  sun: SunMap | null;
   scale: number;
 }
 
 const LINE = 15; // px
 /** Pixels between two labels with the same text: rows of one crop, and single trees. */
-const REPEAT = { inBed: 170, alone: 50 };
+const REPEAT = { inBed: 170, alone: 50, hours: 190 };
+/** Pixels along a line of the sun map from one place for a number to the next. */
+const HOURS_EVERY = 70;
+/** What hides the map under it. */
+const COVERS = new Set<Category>(['house', 'wood', 'furniture', 'hedge']);
 const widthOf = (text: string, size: number) => text.length * size * 0.56 + 4;
 const overlaps = (a: Bounds, b: Bounds, gap: number) =>
   a.minX < b.maxX + gap && a.maxX > b.minX - gap && a.minY < b.maxY + gap && a.maxY > b.minY - gap;
@@ -161,7 +171,7 @@ const overlaps = (a: Bounds, b: Bounds, gap: number) =>
  * Which names fit at this scale. The first come first: the selected thing, beds, plants
  * with work to do, the rest. A species in a bed is named once, near its middle.
  */
-function layoutLabels({ plan, lang, highlights, selectedId, shown, scale }: LabelSource): Label[] {
+function layoutLabels({ plan, lang, highlights, selectedId, shown, sun, scale }: LabelSource): Label[] {
   const labels: Label[] = [];
   const taken: (Bounds & { text: string })[] = [];
 
@@ -289,7 +299,34 @@ function layoutLabels({ plan, lang, highlights, selectedId, shown, scale }: Labe
     }
     for (const d of list) if (radiusOf(d) * scale >= 13) namePlant(d, text, null);
   }
+  // Last of all: the colours tell the hours as well, but nothing else tells what a plant is.
+  const roofs = shown.filter((d) => COVERS.has(d.category));
+  for (const { hours, loops } of sun?.contours ?? []) {
+    const text = `${hours} h`;
+    for (const p of loops.flatMap((loop) => placesOn(loop, sun?.frame, scale))) {
+      if (roofs.some((d) => isOn(d, p))) continue;
+      const box = around(p.x * scale, -p.y * scale, widthOf(text, 11), LINE);
+      add({ text, kind: 'hours', size: 11, turn: 0 }, box, false, REPEAT.hours);
+    }
+  }
   return labels;
+}
+
+/** Where the hours stand on a line; none on one too short for them, and none at the edge of the map. */
+function placesOn(loop: Point[], frame: Bounds | undefined, scale: number): Point[] {
+  const places: Point[] = [];
+  let way = 0;
+  loop.forEach((a, i) => {
+    const b = loop[(i + 1) % loop.length] ?? a;
+    const length = Math.hypot(b.x - a.x, b.y - a.y) * scale;
+    for (let at = HOURS_EVERY - way; at < length; at += HOURS_EVERY) {
+      const p = { x: a.x + ((b.x - a.x) * at) / length, y: a.y + ((b.y - a.y) * at) / length };
+      const isInside = frame && p.x > frame.minX && p.x < frame.maxX && p.y > frame.minY && p.y < frame.maxY;
+      if (isInside) places.push(p);
+    }
+    way = (way + length) % HOURS_EVERY;
+  });
+  return places;
 }
 
 function LabelView({ label, scale }: { label: Label; scale: number }) {
@@ -310,6 +347,30 @@ function LabelView({ label, scale }: { label: Label; scale: number }) {
           ))
         : text}
     </text>
+  );
+}
+
+// --- the sun -------------------------------------------------------------------------
+
+/** From so many hours on there is one colour: longer days only happen in the north. */
+export const MOST_SUN = 16;
+export const sunColor = (hours: number) => `var(--sun-${Math.min(hours, MOST_SUN)})`;
+
+/** Every area lies on the one with less sun, so no gap can show between two. */
+function SunLayer({ map }: { map: SunMap }) {
+  const box = flip(map.frame);
+  const size = { x: box.minX, y: box.minY, width: box.maxX - box.minX, height: box.maxY - box.minY };
+  const lines = map.contours.map(({ hours, loops }) => ({ hours, d: loops.map((loop) => `M${path(loop)}Z`).join('') }));
+  return (
+    <g class="pv-sun" clip-path="url(#pv-sun-frame)">
+      <clipPath id="pv-sun-frame">
+        <rect {...size} />
+      </clipPath>
+      <rect {...size} style={`fill: ${sunColor(0)}`} />
+      {lines.map(({ hours, d }) => (
+        <path key={hours} d={d} style={`fill: ${sunColor(hours)}`} />
+      ))}
+    </g>
   );
 }
 
@@ -336,8 +397,8 @@ export function RoundButton(props: { label: string; icon: string; onClick: () =>
   );
 }
 
-export function PlanView(props: PlanViewProps & PinProps) {
-  const { pins, onPin, onPlace } = props;
+export function PlanView(props: PlanViewProps & FlatProps) {
+  const { sun, pins, onPin, onPlace } = props;
   const { plan, lang, area, highlights, absent, selectedId, onSelect } = props;
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<SVGSVGElement>(null);
@@ -440,18 +501,19 @@ export function PlanView(props: PlanViewProps & PinProps) {
     const look = { highlights, absent, scale: roughScale };
     return (
       <>
-        {back.map((d, i) => draw(d, i, look))}
-        {area && <rect class="pv-veil" x="-1e5" y="-1e5" width="2e5" height="2e5" />}
+        {sun ? <g class="pv-aside">{back.map((d, i) => draw(d, i, look))}</g> : back.map((d, i) => draw(d, i, look))}
+        {area && !sun && <rect class="pv-veil" x="-1e5" y="-1e5" width="2e5" height="2e5" />}
         {front.map((d, i) => draw(d, i, look))}
       </>
     );
-  }, [back, front, area, highlights, absent, roughScale]);
+  }, [back, front, area, sun === null, highlights, absent, roughScale]);
+  const ground = useMemo(() => sun && <SunLayer map={sun} />, [sun]);
   const labels = useMemo(
     () =>
-      layoutLabels({ plan, lang, highlights, selectedId, shown: front, scale }).map((label, i) => (
+      layoutLabels({ plan, lang, highlights, selectedId, shown: front, sun, scale }).map((label, i) => (
         <LabelView key={i} label={label} scale={scale} />
       )),
-    [plan, lang, highlights, selectedId, front, scale],
+    [plan, lang, highlights, selectedId, front, sun, scale],
   );
   const selected = front.find((d) => d.id && d.id === selectedId);
 
@@ -461,12 +523,13 @@ export function PlanView(props: PlanViewProps & PinProps) {
     <div class="pv" ref={root}>
       <svg
         ref={canvas}
-        class={`pv-canvas${highlights.size ? ' has-active' : ''}`}
+        class={`pv-canvas${highlights.size ? ' has-active' : ''}${sun ? ' has-sun' : ''}`}
         role="img"
         aria-label={name}
         tabindex={0}
       >
         <g ref={scene}>
+          {ground}
           {shapes}
           {selected && (
             <g class="pv-selected">

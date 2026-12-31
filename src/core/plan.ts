@@ -215,6 +215,8 @@ export function parsePlan(source: string): PlanModel {
     lastFrost: text(frost.last_spring_frost) || null,
     firstFrost: text(frost.first_fall_frost) || null,
     latitude: num(location.latitude),
+    longitude: num(location.longitude),
+    northAngle: num(data.north_angle_deg) ?? 0,
     objects,
     hiddenLayers: layersWhere(data.layers, (layer) => layer.visible === false),
     lockedLayers: layersWhere(data.layers, (layer) => layer.locked === true),
@@ -233,6 +235,19 @@ export function parsePlan(source: string): PlanModel {
       (id) => typeof id === 'string',
     ),
   };
+}
+
+export interface Place {
+  latitude: number;
+  longitude: number;
+  /** Where north is on the plan, in degrees clockwise from its top. */
+  north: number;
+}
+
+/** Null for a plan without a place on earth: nobody knows where its sun stands. */
+export function placeOf({ latitude, longitude, northAngle }: PlanModel): Place | null {
+  if (latitude === null || longitude === null || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return { latitude, longitude, north: northAngle };
 }
 
 /** The objects as they are in the file, by id, members of groups included. */

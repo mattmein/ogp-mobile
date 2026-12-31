@@ -16,6 +16,8 @@ import {
 import type { Point } from '../core/geometry';
 import { BARE, numberOf, type Surface } from './surfaces';
 
+export { clip } from '../core/geometry';
+
 export type Vec = readonly [number, number, number];
 
 export const add = (a: Vec, b: Vec, k = 1): Vec => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -364,15 +366,4 @@ export class Mesh {
       if (!isClosed && i === last - 1) wall(right, left);
     });
   }
-}
-
-/** The part of an outline where `side` is not negative; `side` must be linear. */
-export function clip(points: Point[], side: (p: Point) => number): Point[] {
-  return points.flatMap((b, i) => {
-    const a = points[(i + points.length - 1) % points.length] ?? b;
-    const [da, db] = [side(a), side(b)];
-    const t = da / (da - db);
-    const crossing = da >= 0 !== db >= 0 ? [{ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }] : [];
-    return db >= 0 ? [...crossing, b] : crossing;
-  });
 }

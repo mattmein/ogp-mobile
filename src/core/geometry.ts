@@ -456,6 +456,33 @@ export function boundsOfArea(
   return boundsOf(all.filter((d) => members.has(d.id)));
 }
 
+/** The outline as corners; empty for lines and texts. */
+export function ringOf(d: Drawable, sides = 28): Point[] {
+  if (d.kind === 'polygon') return d.points;
+  if (d.kind !== 'circle' && d.kind !== 'ellipse') return [];
+  const [rx, ry] = d.kind === 'circle' ? [d.radius, d.radius] : [d.rx, d.ry];
+  const turn = d.kind === 'circle' ? 0 : (d.angle * Math.PI) / 180;
+  return Array.from({ length: sides }, (_, i) => {
+    const t = (i / sides) * 2 * Math.PI;
+    const [u, v] = [rx * Math.cos(t), ry * Math.sin(t)];
+    return {
+      x: d.center.x + u * Math.cos(turn) - v * Math.sin(turn),
+      y: d.center.y + u * Math.sin(turn) + v * Math.cos(turn),
+    };
+  });
+}
+
+/** The part of an outline where `side` is not negative; `side` must be linear. */
+export function clip(points: Point[], side: (p: Point) => number): Point[] {
+  return points.flatMap((b, i) => {
+    const a = points[(i + points.length - 1) % points.length] ?? b;
+    const [da, db] = [side(a), side(b)];
+    const t = da / (da - db);
+    const crossing = da >= 0 !== db >= 0 ? [{ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }] : [];
+    return db >= 0 ? [...crossing, b] : crossing;
+  });
+}
+
 // --- pointing ------------------------------------------------------------------------
 
 function segmentDistance(p: Point, a: Point, b: Point): number {
@@ -496,6 +523,19 @@ function gapTo(shape: Shape, p: Point): number {
     }
   }
 }
+
+/** In square centimetres; negative for an outline that runs clockwise, which is one around a hole. */
+export function areaOf(ring: Point[]): number {
+  let sum = 0;
+  ring.forEach((b, i) => {
+    const a = ring[i ? i - 1 : ring.length - 1] ?? b;
+    sum += a.x * b.y - b.x * a.y;
+  });
+  return sum / 2;
+}
+
+/** Whether `p` lies on the shape. */
+export const isOn = (shape: Shape, p: Point): boolean => gapTo(shape, p) === 0;
 
 /**
  * The plant or bed at a point. A plant wins over its bed. Among plants the one whose

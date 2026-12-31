@@ -27,6 +27,9 @@ Kleine Web-App für Handy und Tablet, die Pläne von
   Türen stehen nicht im Plan: Die App setzt sie nach denselben Regeln wie Open Garden Planner am Computer.
 - **Details:** Eine Pflanze antippen, dann *Details*: Termine, Ernte, Sorte, Pflanzdatum, Notizen, Standort,
   Pflege, Aussaat und Wuchs auf einer eigenen Seite, so wie sie am Computer eingetragen sind.
+- **Sonne:** Der Sonnenknopf neben *2D | 3D* färbt den 2D-Plan danach, wie viele Stunden Sonne jede Stelle im
+  gewählten Monat bekommt: von Blau für Schatten über Grün und Gelb bis Orange ab zwölf Stunden, mit Linien
+  wie auf einer Wanderkarte.
 - **Ernte:** Erträge für Pflanzen, Bäume und Beete eintragen. Sie stehen danach im Plan und
   erscheinen auch am Computer im Erntebericht. Gleiche Bäume sind von links nach rechts nummeriert.
 - **Tagebuch:** Schädlinge und Krankheiten an Pflanzen und Beeten festhalten, dazu Notizen mit einer
@@ -65,6 +68,15 @@ nachsehen, ob gleichzeitig jemand anderes gespeichert hat. Sie holt das beim nä
 - Aufgaben zum Boden und Frostwarnungen zeigt nur der Computer.
 - Zeiträume für Blüte und Ernte legst du am Computer bei der Pflanze fest. Dafür braucht es eine Fassung von
   Open Garden Planner, die diese Zeiträume kennt; die App liest sie nur.
+
+### Sonnenkarte
+
+- Sie gilt für den 15. des Monats, bei wolkenlosem Himmel und auf ebenem Boden.
+- Schatten wirft nur, was im Plan steht und eine Höhe hat. Das Haus des Nachbarn zählt also erst, wenn du es
+  am Computer einzeichnest. Dort legst du auch den Standort fest; ohne ihn gibt es keine Karte.
+- Bei Hochbeeten und Töpfen gilt die Sonne auf ihrer Erde, nicht die am Boden daneben.
+- Gerechnet wird wie in Open Garden Planner, mit einem Unterschied: Kahle Bäume lassen hier etwa die Hälfte der
+  Sonne durch. Am Computer sind sie das ganze Jahr dicht, im Winter zeigt er deshalb mehr Schatten.
 
 ### Fotos
 

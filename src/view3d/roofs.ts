@@ -3,9 +3,8 @@
  * `scene3d/builders/roofs.py`): in every style its top is the building's height, and the pitch
  * decides how far the eaves lie below. The tests compare with what the desktop builds.
  */
-import type { Point } from '../core/geometry';
+import { areaOf, clip, type Point } from '../core/geometry';
 import type { RawObject } from '../core/types';
-import { clip } from './mesh';
 
 export type RoofStyle = 'gable' | 'hip' | 'shed' | 'flat';
 type Height = (p: Point) => number;
@@ -54,8 +53,7 @@ const next = <T>(list: T[], i: number): T => list[(i + 1) % list.length] as T;
 /** Counter-clockwise and without repeated points. */
 export function ccw(ring: Point[]): Point[] {
   const points = ring.filter((p, i) => lengthOf(minus(p, next(ring, i))) > 1e-6);
-  const area = points.reduce((sum, a, i) => sum + a.x * next(points, i).y - next(points, i).x * a.y, 0);
-  return area < 0 ? points.reverse() : points;
+  return areaOf(points) < 0 ? points.reverse() : points;
 }
 
 export const isConvex = (ring: Point[]) =>

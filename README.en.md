@@ -24,6 +24,9 @@ A small web app for phones and tablets that opens plans made with
   leaves out the coloured marks and needs more computing power.
 - **Details:** tap a plant, then *Details*: dates, harvest, variety, planting date, notes, site, care, sowing
   and growth on a page of its own, as entered on the computer.
+- **Sun:** the sun button beside *2D | 3D* colours the 2D plan by how many hours of sun every spot gets in the
+  chosen month: from blue for shade over green and yellow to orange from twelve hours on, with lines like those
+  on a hiking map.
 - **Harvest:** enter yields for plants, trees and beds. They are stored in the plan and also appear in the
   harvest report on the computer. Trees of the same kind are numbered from left to right.
 - **Journal:** record pests and diseases on plants and beds, and notes with a pin on the 2D plan, each with
@@ -60,6 +63,15 @@ at the same time. It catches up on that with the next sync.
 - Tasks about the soil and frost warnings are only shown on the computer.
 - Periods for bloom and harvest are set on the computer, at the plant. This needs a version of Open Garden
   Planner that knows these periods; the app only reads them.
+
+### Sun map
+
+- It is for the 15th of the month, with a clear sky and on level ground.
+- Only what is in the plan and has a height casts a shadow. So the house next door only counts once you have
+  drawn it on the computer. The location is set there, too; without it there is no map.
+- For raised beds and pots it shows the sun on their soil, not that on the ground beside them.
+- It is worked out as in Open Garden Planner, with one difference: here, bare trees let about half of the sun
+  through. On the computer they are dense all year, so it shows more shade in winter.
 
 ### Photos
 

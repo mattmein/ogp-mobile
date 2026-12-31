@@ -108,6 +108,9 @@ export interface PlanModel {
   lastFrost: string | null;
   firstFrost: string | null;
   latitude: number | null;
+  longitude: number | null;
+  /** Where north is on the plan, in degrees clockwise from its top. */
+  northAngle: number;
   /** File order: bottom to top. Groups are NOT flattened here. */
   objects: RawObject[];
   /** Ids of layers the desktop hides. */

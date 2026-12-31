@@ -587,6 +587,50 @@ def geometry_golden(scene: QGraphicsScene) -> dict:
     return dict(sorted(out.items()))
 
 
+#: Example plan → days the desktop's hours-of-sun map is compared on. Its crowns are as dense in
+#: winter as in summer, the app's are not: the tests take the leaves for granted. "edge-cases" is left
+#: out, as a plan loaded here does not hide its hidden layer.
+SUN_DAYS = {
+    "allotment": ("06-15",), "cottage-garden": ("09-15",),
+    "family-garden": ("07-15", "12-15"), "japanese-garden": ("03-15",),
+    "mediterranean-courtyard": ("08-15",), "modern-garden": ("05-15",), "raised-bed": ("06-15",),
+    "roof-terrace": ("06-15", "12-15"), "roofs": ("06-15", "12-15"), "terraced-house-garden": ("04-15",),
+}
+SUN_STEP = 7  # cells of ten centimetres between two that are compared
+
+
+def sun_golden(scene: CanvasScene, manager: ProjectManager, days: tuple[str, ...]) -> dict:
+    """day → tenths of an hour of sun in every 7th cell, and for every plant at its own soil."""
+    from open_garden_planner.core.shade_aggregation import HeatmapGrid, compute_sun_exposure
+    from open_garden_planner.core.sim_clock import SimClock
+    from open_garden_planner.ui.canvas.sun_exposure_snapshot import collect_exposure_snapshot
+    from open_garden_planner.ui.canvas.sun_heatmap import (
+        count_rasterize_polygons_qimage,
+        rasterize_polygons_qimage,
+    )
+
+    place = manager.location or {"latitude": 50.0, "longitude": 10.0}
+    clock = SimClock()
+    out = {}
+    for month_day in days:
+        day = datetime.date.fromisoformat(f"2027-{month_day}")
+        clock.set_date(day)
+        scene.bind_plan_clock(clock)  # hides what is not in the ground that day
+        snap = collect_exposure_snapshot(scene, place, day, manager.north_angle_deg)
+        grid = HeatmapGrid.for_rect(*snap.bounds)
+        found = compute_sun_exposure(
+            snap.casters, snap.receivers, place["latitude"], place["longitude"], day, grid,
+            rasterize_polygons_qimage, count_rasterize=count_rasterize_polygons_qimage,
+            north_angle_deg=manager.north_angle_deg)
+        trees = {c.item_id for c in snap.casters if c.is_tree}
+        out[day.isoformat()] = {
+            "grid": [grid.cols, grid.rows],
+            "hours": np.rint(found.minutes[3::SUN_STEP, 3::SUN_STEP] / 6).astype(int).tolist(),
+            "plants": {i: round(m / 6) for i, m in found.receiver_minutes if i not in trees},
+        }
+    return {"place": [place["latitude"], place["longitude"]], "days": out}
+
+
 def presence_golden(scene: CanvasScene) -> dict:
     """First of month → plants the desktop's plan date hides."""
     plants = [i for i in scene.items() if (getattr(i, "metadata", None) or {}).get("plant_species")]
@@ -786,6 +830,7 @@ def main() -> None:
     dump(GOLDEN / "geometry.json", geometry)
     dump(GOLDEN / "roofs.json", {stem: found for stem, found in roofs.items() if found})
     dump(GOLDEN / "facades.json", {stem: found for stem, found in facades.items() if found})
+    dump(GOLDEN / "sun.json", {stem: sun_golden(*load(plans[stem]), days) for stem, days in SUN_DAYS.items()})
 
     first_logged = next(iter(json.loads(
         plans["raised-bed.de"].read_text(encoding="utf-8"))["harvest_logs"]))

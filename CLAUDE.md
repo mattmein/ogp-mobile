@@ -33,8 +33,9 @@ python tools/plant_looks.py <desktop>     # plant table of the 3D view, and its 
 5. Tokens stay in memory and sessionStorage. No secret in the repository, no telemetry, no other server
    than Google's.
 6. Every visible text goes into `src/i18n.ts`, in both languages (a missing key does not compile).
-7. Runtime dependencies: Preact, and three.js for `src/view3d/` only, which is loaded on demand (ADR-004).
-   Never import `src/view3d/` or `three` statically from elsewhere. A new one needs an ADR in `docs/adr/`.
+7. Runtime dependencies: Preact, and three.js for `src/view3d/` only. A new one needs an ADR in `docs/adr/`.
+   `src/view3d/` (ADR-004) and `src/sun/` (ADR-013) are loaded on demand: never import them statically from
+   elsewhere, types aside. The sun map shares `looks`, `heights` and `roofs`, so these must do without `three`.
 8. Work on a feature branch, end with a draft PR; never commit to `main`.
 
 ## Not wanted
@@ -52,6 +53,7 @@ python tools/plant_looks.py <desktop>     # plant table of the 3D view, and its 
 | `src/store/` | IndexedDB, and `session.ts`: one open plan with its queue; `ledger.ts`: what this device has written; `settings.ts`: its small choices (language, unit, views) |
 | `src/ui/` | Preact components; `rows.ts` holds what the lists show, `details.ts` what the page of a plant shows, `journal.ts` pests, diseases and notes, `tasks.ts` the tasks of a month (ADR-007), `timeline.ts` the time axis and the bars (ADR-005) |
 | `src/view3d/` | 3D view: `looks`/`heights`/`roofs` (desktop rules), `plants`/`garden` (models), `style` (levels of detail), `tuner` (picks the level for this device, ADR-012), `foliage` (branches and leaves, ADR-010), `facades`/`surfaces` (doors, windows and patterns, ADR-011), `stage` (three.js) |
+| `src/sun/` | hours of sun in 2D (ADR-013): `position` (the sun), `casters` (what casts a shadow), `hours` (shadows on a grid), `bands` (areas and lines), `map` (all of it for a month) |
 | `src/data/looks.json` | written by `tools/plant_looks.py`; never edit by hand |
 | `src/data/colors.json`, `names.json` | written by `tools/desktop_golden.py`; never edit by hand |
 | `src/sw.js` | service worker, completed by `vite.config.ts` |
