@@ -3,6 +3,7 @@ import type { Point } from '../src/core/geometry';
 import { compostBin } from '../src/view3d/compost';
 import { Mesh } from '../src/view3d/mesh';
 import { LEVELS } from '../src/view3d/style';
+import { numberOf } from '../src/view3d/surfaces';
 
 const box = (x: number, y: number, width: number, depth: number): Point[] => [
   { x, y }, { x: x + width, y }, { x: x + width, y: y + depth }, { x, y: y + depth },
@@ -54,6 +55,26 @@ describe('a compost bin', () => {
       expect(y1).toBeLessThan(Math.max(...ring.map((p) => p.y)) + 0.1);
       expect(z0).toBeGreaterThanOrEqual(-0.01);
       expect(z1).toBeCloseTo(height, 0);
+    }
+  });
+
+  it('has the grain along every board, lying or upright', () => {
+    const round = Array.from({ length: 28 }, (_, i) => ({ x: 50 * Math.cos((i / 14) * Math.PI), y: 50 * Math.sin((i / 14) * Math.PI) }));
+    for (const ring of [box(0, 0, 90, 90), round]) {
+      const m = new Mesh(false, true);
+      compostBin(LEVELS[2].colors, m, ring, 90, LEVELS[2].colors.wood);
+      const geometry = m.geometry();
+      const [position, surface] = [geometry.getAttribute('position'), geometry.getAttribute('surface')];
+      let seen = 0;
+      for (let i = 0; i < position.count; i += 3) {
+        if (Math.round(surface.getZ(i)) !== numberOf({ kind: 'timber' })) continue;
+        const range = (of: (k: number) => number) => Math.max(of(i), of(i + 1), of(i + 2)) - Math.min(of(i), of(i + 1), of(i + 2));
+        const isLong = Math.max(range((k) => position.getZ(k)), Math.hypot(range((k) => position.getX(k)), range((k) => position.getY(k)))) > 60;
+        if (!isLong) continue;
+        seen += 1;
+        expect(range((k) => surface.getX(k))).toBeGreaterThan(3 * range((k) => surface.getY(k)));
+      }
+      expect(seen).toBeGreaterThan(50);
     }
   });
 

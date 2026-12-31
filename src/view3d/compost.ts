@@ -42,7 +42,7 @@ function inset(ring: Point[], by: number): Point[] {
   });
 }
 
-/** A board on its edge from `a` to `b`, the middles of its lower edge. */
+/** A board from `a` to `b`, the middles of its lower edge; its grain runs the longer way. */
 function board(m: Mesh, a: Vec, b: Vec, high: number, thick: number, color: Color, rand: Rand): void {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
   const out: Vec = [((b[1] - a[1]) / length) * (thick / 2), ((a[0] - b[0]) / length) * (thick / 2), 0];
@@ -51,7 +51,7 @@ function board(m: Mesh, a: Vec, b: Vec, high: number, thick: number, color: Colo
   const [c0, d0, c1, d1] = [add(a0, up), add(b0, up), add(a1, up), add(b1, up)];
   // Every board is cut from another place of the tree.
   const from: Vec = [a[0] - 40 - 400 * rand(), a[1] - 40 - 400 * rand(), a[2] - 100 * Math.floor(20 * rand())];
-  m.paint({ kind: 'timber', turn: Math.atan2(b[1] - a[1], b[0] - a[0]), from }, () => {
+  m.paint({ kind: 'timber', turn: Math.atan2(b[1] - a[1], b[0] - a[0]), isUpright: high > length, from }, () => {
     m.quad(a0, b0, d0, c0, color);
     m.quad(b1, a1, c1, d1, color);
     m.quad(c0, d0, d1, c1, color);
