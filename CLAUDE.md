@@ -3,6 +3,7 @@
 Slim PWA that reads `.ogp` plans of [Open Garden Planner](https://github.com/cofade/open-garden-planner)
 ("the desktop"). Read-only layout; it writes harvests, pests and diseases, journal notes with their pins,
 own tasks, and what is done. User-facing texts in German and English, code and comments in English.
+`README.md` is German, `README.en.md` the same in English: change both together.
 
 ## Commands
 

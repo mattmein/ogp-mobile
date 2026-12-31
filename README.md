@@ -1,5 +1,7 @@
 # Gartenplan (ogp-mobile)
 
+*[English version](README.en.md)*
+
 Kleine Web-App für Handy und Tablet, die Pläne von
 [Open Garden Planner](https://github.com/cofade/open-garden-planner) (`.ogp`) öffnet:
 
@@ -35,6 +37,9 @@ Kleine Web-App für Handy und Tablet, die Pläne von
 
 Am Layout ändert die App nichts, nur die Nadeln der Notizen kommen dazu. Die App läuft im Browser, lässt sich
 auf den Startbildschirm legen und funktioniert auch ohne Netz; Einträge werden dann später abgeglichen.
+
+Die App spricht Deutsch und Englisch. Sie richtet sich nach der Sprache des Geräts; umstellen kannst du sie auf
+der Startseite.
 
 ## Benutzen
 
