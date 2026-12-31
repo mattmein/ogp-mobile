@@ -20,7 +20,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Bounds, Point } from '../core/geometry';
 import type { Layer, PlantLayer, Spot } from './garden';
 import { Mesh as Model } from './mesh';
-import { PLAIN, type Style } from './style';
+import { LEVELS, type Style } from './style';
 
 export type Hit = { id: string; isPlant: boolean } | null;
 export type Mark = { kind: 'plant'; spot: Spot } | { kind: 'bed'; ring: Point[]; z: number } | null;
@@ -31,14 +31,21 @@ const TAP_TIME = 500; // ms
 const REACH = { touch: 22, mouse: 4 }; // px
 const INK = 0x33403a;
 /**
- * The cinema view is slow if half of so many frames in a row had to wait for this long. Where they
+ * The view is too slow if half of so many frames in a row had to wait for this long. Where they
  * wait so long that `patience` is over before, a few are enough to tell.
  */
 const SLOW = { frames: 12, few: 4, wait: 45, patience: 600 }; // ms
-/** Sun and sky of the two looks; `from` is where the sun stands, `eye` where one looks from at first. */
+/** Where drawing takes longer than this, the picture is coarser while it moves. */
+const GLIDE = { above: 11, pause: 170 }; // ms
+/** How much of a turn that is left happens within a sixtieth of a second. */
+const DAMPING = 0.12;
+const TIMED = { frames: 3, most: 150 }; // ms
+/** Where one looks from at first. */
+const EYE = [-0.4, -0.95, 0.7] as const;
+/** Sun and sky on the lowest level and on the others; `from` is where the sun stands. */
 const LIGHT = {
-  plain: { sun: 0xfff6e6, sunshine: 2.3, from: [-0.55, -0.5, 0.95], sky: 0xf6f9ff, earth: 0xcfcfb8, daylight: 2.1, eye: [-0.4, -0.95, 0.95] },
-  cinema: { sun: 0xffe6c4, sunshine: 3.5, from: [-0.85, -0.35, 0.8], sky: 0xe2ecff, earth: 0xa8a67c, daylight: 2.6, eye: [-0.4, -0.95, 0.62] },
+  plain: { sun: 0xfff6e6, sunshine: 2.3, from: [-0.55, -0.5, 0.95], sky: 0xf6f9ff, earth: 0xcfcfb8, daylight: 2.1 },
+  fine: { sun: 0xffe6c4, sunshine: 3.5, from: [-0.85, -0.35, 0.8], sky: 0xe2ecff, earth: 0xa8a67c, daylight: 2.6 },
 } as const;
 
 /** Yaw, pitch and distance of the eye as seen from what it looks at. */
@@ -58,13 +65,14 @@ export class Stage {
   private readonly controls: OrbitControls;
   private readonly sun = new DirectionalLight();
   private readonly sky = new HemisphereLight();
-  private style = PLAIN;
+  private style: Style = LEVELS[0];
   private light: (typeof LIGHT)[keyof typeof LIGHT] = LIGHT.plain;
   private whole: Bounds = { minX: 0, minY: 0, maxX: 1, maxY: 1 };
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private ground: Layer | null = null;
   private plants: PlantLayer | null = null;
   private spots = new Map<string, Spot>();
+  private tops: Vector3[] = [];
   private readonly mark: Mesh[] = [];
   private frame = 0;
   private size = { width: 1, height: 1 };
@@ -83,11 +91,10 @@ export class Stage {
     this.controls.screenSpacePanning = false; // two fingers push the ground, not the sky
     this.controls.maxPolarAngle = 1.5;
     this.controls.enableDamping = !this.calm;
-    this.controls.dampingFactor = 0.12;
+    this.controls.dampingFactor = DAMPING;
     this.controls.addEventListener('change', () => this.redraw());
     this.controls.addEventListener('start', () => (this.isHome = false));
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0006;
     this.scene.add(this.sky, this.sun, this.sun.target);
     this.bindTaps(onTap);
@@ -98,15 +105,20 @@ export class Stage {
   // --- what is shown ---
 
   setStyle(style: Style): void {
-    const hasNewLight = style.isCinema !== this.style.isCinema;
     this.style = style;
     this.waits = [];
-    this.light = LIGHT[style.isCinema ? 'cinema' : 'plain'];
-    this.renderer.toneMapping = style.isCinema ? NeutralToneMapping : NoToneMapping;
-    this.sun.shadow.radius = style.isCinema ? 2 : 1;
+    this.isHeavy = false;
+    this.light = LIGHT[style.isFine ? 'fine' : 'plain'];
+    this.renderer.toneMapping = style.isFine ? NeutralToneMapping : NoToneMapping;
+    const { shadow } = this.sun;
+    shadow.radius = style.isFine ? 2 : 1;
+    if (shadow.mapSize.x !== style.shadows) {
+      shadow.mapSize.set(style.shadows, style.shadows);
+      shadow.map?.dispose(); // it is made anew in its new size
+      shadow.map = null;
+    }
     this.shine();
     this.resize(this.size.width, this.size.height);
-    if (hasNewLight && this.isHome) this.fit(this.home, true);
   }
   private shine(): void {
     const { sun, sunshine, from, sky, earth, daylight } = this.light;
@@ -136,9 +148,10 @@ export class Stage {
     this.shine();
   }
 
-  /** What is to fit into the view, also of plants that are not there this month. */
-  setSpots(spots: Map<string, Spot>): void {
+  /** What is to fit into the view, also of plants that are not there this month, and the tops of the buildings. */
+  setSpots(spots: Map<string, Spot>, tops: Vector3[]): void {
     this.spots = spots;
+    this.tops = tops;
   }
   setPlants(plants: PlantLayer): void {
     this.plants?.dispose();
@@ -182,7 +195,7 @@ export class Stage {
   resize(width: number, height: number): void {
     if (!width || !height) return; // hidden behind another tab
     this.size = { width, height };
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.style.sharpness));
+    this.renderer.setPixelRatio(this.sharpness(false));
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
@@ -204,10 +217,11 @@ export class Stage {
     for (const x of [part.minX, part.maxX]) {
       for (const y of [part.minY, part.maxY]) points.push(new Vector3(x, y, 0));
     }
-    for (const { x, y, z, height } of this.spots.values()) {
-      if (x >= part.minX && x <= part.maxX && y >= part.minY && y <= part.maxY) points.push(new Vector3(x, y, z + height));
+    const plants = [...this.spots.values()].map(({ x, y, z, height }) => new Vector3(x, y, z + height));
+    for (const top of [...plants, ...this.tops]) {
+      if (top.x >= part.minX && top.x <= part.maxX && top.y >= part.minY && top.y <= part.maxY) points.push(top.clone());
     }
-    const from = new Vector3(...this.light.eye).normalize();
+    const from = new Vector3(...EYE).normalize();
     const right = new Vector3().crossVectors(this.camera.up, from).normalize();
     const up = new Vector3().crossVectors(from, right);
     const middle = (axis: Vector3) => {
@@ -358,7 +372,7 @@ export class Stage {
   /** How long a frame had to wait tells whether the device is still busy with the one before. */
   private pace(wait: number): void {
     if (this.isBuilding) this.waits = [];
-    if (this.isBuilding || !this.style.isCinema) return;
+    if (this.isBuilding || !this.style.isFine) return;
     this.waits.push(wait);
     const { length } = this.waits;
     const isOver = length >= SLOW.few && this.waits.reduce((sum, ms) => sum + ms, 0) > SLOW.patience;
@@ -367,20 +381,73 @@ export class Stage {
     this.waits = [];
     if (usual > SLOW.wait) this.onSlow();
   }
+
+  /** Drawing one picture takes a while here, so there are fewer pixels while the view moves. */
+  private isHeavy = false;
+  private sharpness(isMoving: boolean): number {
+    return Math.min(window.devicePixelRatio, isMoving && this.isHeavy ? this.style.glide : this.style.sharpness);
+  }
+  private lastDrawn = 0;
+  /** After so long without a new picture the view has come to rest: longer where a picture takes long. */
+  private pause = GLIDE.pause;
+  private rest = 0;
+  private draw(isMoving: boolean): void {
+    const sharpness = this.sharpness(isMoving);
+    if (this.renderer.getPixelRatio() !== sharpness) this.renderer.setPixelRatio(sharpness);
+    // Near and far follow the zoom, or thin surfaces would flicker through each other.
+    this.camera.near = this.controls.getDistance() / 25;
+    this.camera.updateProjectionMatrix();
+    this.renderer.render(this.scene, this.camera);
+  }
   private redraw(): void {
     const asked = performance.now();
-    this.frame ||= requestAnimationFrame(() => {
+    this.frame ||= requestAnimationFrame((now) => {
       this.frame = 0;
       this.pace(performance.now() - asked);
-      this.controls.update(); // lets the view swing out; it calls for the next frame itself
-      // Near and far follow the zoom, or thin surfaces would flicker through each other.
-      this.camera.near = this.controls.getDistance() / 25;
-      this.camera.updateProjectionMatrix();
-      this.renderer.render(this.scene, this.camera);
+      const since = now - this.lastDrawn;
+      // The view swings out in the same time everywhere, however many frames that are.
+      this.controls.dampingFactor = 1 - (1 - DAMPING) ** (since / 16.7);
+      this.controls.update(); // calls for the next frame itself
+      const isMoving = since < this.pause;
+      this.lastDrawn = now;
+      this.draw(isMoving);
+      clearTimeout(this.rest);
+      if (isMoving && this.isHeavy) this.rest = window.setTimeout(() => this.redraw(), this.pause * 1.2);
     });
   }
 
+  /** How many milliseconds one picture takes while the view moves: draws a few and waits for each. */
+  time(): number | null {
+    const gl = this.renderer.getContext();
+    if (gl.isContextLost()) return null;
+    const pixel = new Uint8Array(4);
+    const finished = (isMoving: boolean) => {
+      this.draw(isMoving);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); // answers when all is drawn
+    };
+    const timed = (isMoving: boolean) => {
+      finished(isMoving); // the first one also prepares what the others use again
+      let [quickest, spent] = [Infinity, 0];
+      for (let i = 0; i < TIMED.frames && spent < TIMED.most; i += 1) {
+        const begun = performance.now();
+        finished(isMoving);
+        const ms = performance.now() - begun;
+        quickest = Math.min(quickest, ms); // a slower one was held up by something else
+        spent += ms;
+      }
+      return quickest;
+    };
+    this.isHeavy = false;
+    const whole = timed(false);
+    this.isHeavy = whole > GLIDE.above;
+    const moving = this.isHeavy && this.sharpness(true) < this.sharpness(false) ? timed(true) : whole;
+    this.pause = Math.max(GLIDE.pause, moving * 4);
+    if (this.isHeavy) this.draw(false); // the last one was a coarse one
+    return moving;
+  }
+
   dispose(): void {
+    clearTimeout(this.rest);
     cancelAnimationFrame(this.frame);
     cancelAnimationFrame(this.moving);
     this.setMark(null);

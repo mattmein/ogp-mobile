@@ -67,7 +67,7 @@ const task = (start: string, end: string, kind: ActivityKind = 'harvest'): Task 
 
 describe('against the desktop', () => {
   it('has something to compare', () => {
-    expect(cases).toHaveLength(20 * 3);
+    expect(cases).toHaveLength(21 * 3);
     expect(goldenRows('allotment', 2027).length).toBeGreaterThan(30);
   });
 

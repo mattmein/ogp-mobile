@@ -1,6 +1,7 @@
 # ADR-010: A cinema view beside the plain 3D view
 
-**Status:** accepted (owner's request, December 2026)
+**Status:** accepted (owner's request, December 2026); the button, the plain view beside it and the rule of no
+marks are replaced by ADR-012
 
 **Context.** The plain 3D view (ADR-004) shows at a glance what is to be done, but it looks like a toy.
 The owner asked for a finer picture, with branches and single leaves, and suggested a second mode to

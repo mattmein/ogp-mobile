@@ -1,6 +1,6 @@
 # ADR-004: A plain 3D view with three.js
 
-**Status:** accepted (owner's choice, December 2026); a finer look beside this one: ADR-010
+**Status:** accepted (owner's choice, December 2026); now the lowest level of detail: ADR-012
 
 **Context.** The plan should also be seen in 3D, with the desktop's plant and tree forms easy to tell
 apart. The desktop builds its 3D plants with Python and Qt Quick 3D, which cannot run in a browser, and
@@ -33,7 +33,7 @@ so it works without a network. The device remembers the last choice at the switc
 **Consequences.**
 - The app downloads about 170 kB more, once per version.
 - Very slim plants are drawn a little wider than planned, or they would be a line on a phone.
-- Fill patterns (brick, gravel, …) are not drawn, only their colour.
+- Fill patterns (brick, gravel, …) are not drawn, only their colour; the finer levels draw them (ADR-011).
 - Plants show their full size: growth over the years and the sun's course stay on the desktop.
 - After a change to the desktop's plants or heights, run `tools/plant_looks.py` again; after one to its
   roofs or default colours, `tools/desktop_golden.py`.

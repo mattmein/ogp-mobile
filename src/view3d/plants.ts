@@ -21,7 +21,7 @@ interface Plant {
   rand: () => number;
   /** The desktop's colours are for sunlight; the plain view is a little paler than that. */
   soft: (color: string, share?: number) => Color;
-  /** How many leaves a leafy form gets in the cinema view, and how long they are. */
+  /** How many leaves a leafy form gets on the finer levels, and how long they are. */
   leaves: number;
   leaf: number;
 }
@@ -903,7 +903,7 @@ export const FORM_NAMES = Object.keys(FORMS);
 const SLIMMEST: Record<string, number> = { bamboo: 9, conifer: 9, canopy: 7, maize: 5.5, flower: 5, leek: 5.5, allium: 6.5 };
 export const slimmest = (look: Look): number => (look.shape === 'columnar' ? 10 : (SLIMMEST[look.form] ?? 5.5));
 
-/** Leaves of a leafy form for the cinema view, on a plant whose radius is a metre. */
+/** Leaves of a leafy form on the finer levels, on a plant whose radius is a metre. */
 const LEAVES: Record<string, number> = { canopy: 7500, conifer: 7000, hedge: 2600, mound: 3000, ground: 900 };
 const HERB_LEAVES = 800;
 /** A shrub with fewer leaves than this is so small that nobody sees how it branches. */
