@@ -17,11 +17,14 @@ A small web app for phones and tablets that opens plans made with
   and a bed. The current month starts with what is overdue. Ticks and tasks also show up on the computer,
   and the other way round.
 - **Plan:** the garden in 2D, to pan and zoom. Whatever is due in the chosen month is coloured.
-  The *2D | 3D* switch shows it as a simple model: turn it with one finger, zoom and move it with two.
+  The *2D | 3D* switch shows it as a model: turn it with one finger, zoom and move it with two.
   Blossom, fruit and autumn leaves follow the month.
   You can look and tap into a greenhouse. Colours you set on the computer are used here, too.
-  The *Cinema* button shows a finer garden: branching trees with single leaves, grass and warm light. It
-  leaves out the coloured marks and needs more computing power.
+  How fine the model is depends on the device. When it opens, the app briefly measures how fast it draws, and
+  remembers that: a strong tablet shows branching trees with single leaves, grass, houses with roof tiles,
+  windows and doors, and wood, gravel and flagstones as they are in the plan. Weaker devices show fewer leaves
+  and less grass, very weak ones a simple model. Windows and doors are not in the plan: the app places them by
+  the same rules as Open Garden Planner on the computer.
 - **Details:** tap a plant, then *Details*: dates, harvest, variety, planting date, notes, site, care, sowing
   and growth on a page of its own, as entered on the computer.
 - **Harvest:** enter yields for plants, trees and beds. They are stored in the plan and also appear in the
@@ -100,7 +103,7 @@ accounts and is still to be done:
 - photos with the real Google Drive: whether the app may really write into the folder once it is chosen,
 - the camera and the choice of photos on real devices,
 - handling and keyboard on a real iPhone, iPad and Android device,
-- how smoothly the 3D view runs on real devices, above all with *Cinema*.
+- how smoothly the 3D view runs on real devices, and whether the app picks the right level of detail there.
 
 Please try it with a **copy** of your plan first.
 
