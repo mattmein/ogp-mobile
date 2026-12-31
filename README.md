@@ -19,7 +19,9 @@ Kleine Web-App für Handy und Tablet, die Pläne von
   zoomen und verschieben. Blüte, Früchte und Herbstlaub richten sich nach dem Monat.
   In ein Gewächshaus sieht und tippt man hinein. Farben, die du am Computer vergibst, gelten auch hier.
   Der Knopf *Kino* zeigt den Garten feiner: verzweigte Bäume mit einzelnen Blättern, Gras und warmes
-  Licht. Dort fehlen die farbigen Markierungen, und es braucht mehr Rechenleistung.
+  Licht, Häuser mit Dachziegeln, Fenstern und Türen, dazu Holz, Kies und Steinplatten, wie sie im Plan
+  stehen. Dort fehlen die farbigen Markierungen, und es braucht mehr Rechenleistung. Fenster und Türen
+  stehen nicht im Plan: Die App setzt sie nach denselben Regeln wie Open Garden Planner am Computer.
 - **Details:** Eine Pflanze antippen, dann *Details*: Termine, Ernte, Sorte, Pflanzdatum, Notizen, Standort,
   Pflege, Aussaat und Wuchs auf einer eigenen Seite, so wie sie am Computer eingetragen sind.
 - **Ernte:** Erträge für Pflanzen, Bäume und Beete eintragen. Sie stehen danach im Plan und

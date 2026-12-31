@@ -1,5 +1,5 @@
 /** The plan as a small model. Takes the same props as the flat view and is loaded on demand. */
-import { Color } from 'three';
+import { Color, Vector3 } from 'three';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { isIn } from '../core/areas';
 import { boundsOf, boundsOfArea, drawables } from '../core/geometry';
@@ -85,7 +85,12 @@ export default function PlanView3D(props: PlanViewProps & { day: IsoDate; onErro
     const own = stage.current;
     if (!own) return;
     // Beside one open bed the other plants are not drawn, so they need no room either.
-    own.setSpots(new Map([...spots].filter(([id]) => isIn(area, plan.plantById.get(id)))));
+    const raws = rawsOf(plan);
+    const tops = shapes.filter((d) => d.category === 'house').flatMap((d) => {
+      const top = heightOf(raws.get(d.id) ?? {}, day) ?? 0;
+      return ringOf(d).map(({ x, y }) => new Vector3(x, y, top));
+    });
+    own.setSpots(new Map([...spots].filter(([id]) => isIn(area, plan.plantById.get(id)))), tops);
     const layGround = () => {
       if (laid.current === ground) return;
       laid.current = ground;

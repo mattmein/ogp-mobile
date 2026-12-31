@@ -33,7 +33,7 @@ so it works without a network. The device remembers the last choice at the switc
 **Consequences.**
 - The app downloads about 170 kB more, once per version.
 - Very slim plants are drawn a little wider than planned, or they would be a line on a phone.
-- Fill patterns (brick, gravel, …) are not drawn, only their colour.
+- Fill patterns (brick, gravel, …) are not drawn, only their colour; the cinema view draws them (ADR-011).
 - Plants show their full size: growth over the years and the sun's course stay on the desktop.
 - After a change to the desktop's plants or heights, run `tools/plant_looks.py` again; after one to its
   roofs or default colours, `tools/desktop_golden.py`.

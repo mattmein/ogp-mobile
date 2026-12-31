@@ -1,9 +1,9 @@
 """Write the test references from the REAL desktop code.
 
 The mobile app re-implements pieces of Open Garden Planner in TypeScript: the calendar
-windows, the object geometry, the roofs, the entries, and what is done or overdue. This
-script runs the desktop's own Python for the same plans and stores what it produces, so
-the tests compare against the original and not against a second opinion.
+windows, the object geometry, the roofs, doors and windows, the entries, and what is done
+or overdue. This script runs the desktop's own Python for the same plans and stores what it
+produces, so the tests compare against the original and not against a second opinion.
 
     QT_QPA_PLATFORM=offscreen PYTHONPATH=<desktop>/src \
         python tools/desktop_golden.py <desktop checkout>
@@ -303,6 +303,93 @@ def roof_golden(scene: CanvasScene) -> dict:
     return dict(sorted(out.items()))
 
 
+def facade_plan() -> dict:
+    """Buildings with paths around them, for the walls their doors and windows go on."""
+    objects: list[dict] = []
+
+    def add(kind: str, size: tuple[float, float], turn: float = 0.0, height: float = 450.0,
+            corners: list[tuple[float, float]] | None = None, **metadata: object) -> tuple[float, float]:
+        n = len(objects) + 1
+        x, y = 400.0 + 1600.0 * ((n - 1) % 4), 400.0 + 1600.0 * ((n - 1) // 4)
+        out: dict = {
+            "item_id": uid(n), "object_type": kind, "name": f"{kind} {n}", "rotation_angle": turn,
+            "stack_order": n * 1024, "fill_color": "#ffb25a3e", "stroke_color": "#ff000000",
+            "stroke_width": 2.0, "metadata": {"object_height_cm": height, **metadata}}
+        if corners is None:
+            out |= {"type": "rectangle", "x": x, "y": y, "width": size[0], "height": size[1]}
+        else:
+            out |= {"type": "polygon", "points": [{"x": x + a, "y": y + b} for a, b in corners]}
+        objects.append(out)
+        return x, y
+
+    corner = [(0.0, 0.0), (900.0, 0.0), (900.0, 400.0), (400.0, 400.0), (400.0, 800.0), (0.0, 800.0)]
+    add("HOUSE", (1000.0, 700.0), 0.0, 700.0, roof_style="gable")  # two storeys
+    add("HOUSE", (1000.0, 700.0), 25.0, 600.0, roof_style="gable")
+    add("HOUSE", (1000.0, 700.0), 200.0, 320.0)  # flat, so modern
+    add("HOUSE", (0.0, 0.0), 0.0, 650.0, corner, roof_style="gable")
+    add("HOUSE", (600.0, 600.0), 0.0, 550.0, roof_style="hip")
+    add("HOUSE", (0.0, 0.0), 40.0, 620.0, corner)
+    add("GARAGE_SHED", (350.0, 600.0), 0.0, 270.0)
+    add("GARAGE_SHED", (600.0, 350.0), 15.0, 300.0, roof_style="flat")
+    add("GARAGE_SHED", (300.0, 280.0), 0.0, 260.0)
+    add("TOOL_SHED", (300.0, 200.0), 0.0, 260.0)
+    add("TOOL_SHED", (200.0, 300.0), 90.0, 250.0, roof_style="shed")
+    add("TOOL_SHED", (120.0, 100.0), 0.0, 200.0)  # too narrow for a door
+    drive = {"fill_color": "#ff708090", "stroke_color": "#ff000000", "stroke_width": 2.0}
+    path = {"stroke_color": "#ffc9c2ad", "stroke_width": 80.0, "path_fence_style": "GRAVEL_PATH"}
+    lines = [[(1500.0, 200.0), (1500.0, 1700.0)], [(3400.0, 300.0), (3700.0, 1500.0), (5000.0, 1500.0)],
+             [(900.0, 2800.0), (200.0, 2900.0)], [(200.0, 3500.0), (2000.0, 3300.0)]]
+    for i, line in enumerate(lines):
+        objects.append({
+            "type": "polyline", "item_id": uid(100 + i), "object_type": "PATH", "stack_order": i,
+            "points": [{"x": x, "y": y} for x, y in line], **path})
+    objects.append({
+        "type": "rectangle", "item_id": uid(110), "object_type": "DRIVEWAY", "x": 5700.0, "y": 2100.0,
+        "width": 400.0, "height": 300.0, "stack_order": 9, **drive})
+    return {
+        "version": "1.4", "metadata": {"modified": "2026-12-31T00:00:00+00:00"},
+        "canvas": {"width": 6800.0, "height": 5000.0}, "layers": [], "objects": objects}
+
+
+def facade_golden(scene: CanvasScene) -> dict:
+    """The openings of the desktop's 3D buildings: item_id → [kind, x, y, foot, width, height],
+    x and y in the middle of the opening on the wall, in scene centimetres."""
+    from open_garden_planner.core.scene3d.builders import buildings, facade
+    from open_garden_planner.core.scene3d.builders.common import footprint_of
+    from open_garden_planner.ui.view3d.snapshot import snapshot_records
+
+    found: list[tuple] = []
+    real = facade._door, facade._window
+
+    def door(boxes: object, wall: object, centre: float, width: float, height: float, spec: object) -> None:
+        found.append(("door", wall.point(centre, 0.0), 0.0, width, height))  # type: ignore[attr-defined]
+
+    def window(boxes: object, wall: object, centre: float, sill: float, spec: object) -> None:
+        found.append(("window", wall.point(centre, 0.0), sill, spec.window_w, spec.window_h))  # type: ignore[attr-defined]
+
+    out: dict[str, list] = {}
+    facade._door, facade._window = door, window
+    try:
+        for item_id, record in snapshot_records(scene, datetime.date(2027, 7, 15)).items():
+            if record.kind not in ("HOUSE", "GARAGE_SHED", "TOOL_SHED") or not record.height_cm:
+                continue
+            base = buildings.HOUSE_ROOF if record.kind == "HOUSE" else buildings.SHED_ROOF
+            built = buildings._roof(record, record.height_cm, base)
+            assert built is not None and built.wall_top is not None, item_id
+            found.clear()
+            facade.facade_parts(
+                record.kind, footprint_of(record), built.wall_top, buildings.door_wall_of(record),
+                roof="flat" if buildings._is_flat_roof(record) else None)
+            turn, pose = math.radians(record.transform.rotation_deg), record.transform
+            out[str(item_id)] = sorted(
+                [kind, round(pose.east_cm + x * math.cos(turn) - y * math.sin(turn), 1),
+                 round(pose.north_cm + x * math.sin(turn) + y * math.cos(turn), 1), foot, width, round(height, 1)]
+                for kind, (x, y), foot, width, height in found)
+    finally:
+        facade._door, facade._window = real
+    return dict(sorted(out.items()))
+
+
 def colors() -> dict:
     """The colours an object has until somebody gives it another one."""
     from open_garden_planner.core.object_types import PATH_FENCE_STYLES
@@ -430,6 +517,8 @@ def collect_plans() -> dict[str, Path]:
     roofs = PLANS / "roofs.ogp"
     roofs.write_bytes(json.dumps(roof_plan(), indent=2).encode("utf-8"))
     out["roofs"] = roofs
+    out["facades"] = PLANS / "facades.ogp"
+    out["facades"].write_bytes(json.dumps(facade_plan(), indent=2).encode("utf-8"))
     for stem, frost in (("seasons", True), ("seasons-no-frost", False)):
         out[stem] = PLANS / f"{stem}.ogp"
         out[stem].write_bytes(json.dumps(season_plan(frost), indent=2).encode("utf-8"))
@@ -681,12 +770,13 @@ def main() -> None:
         if old.name != "looks.json":  # that one is written by plant_looks.py
             old.unlink()
     plans = collect_plans()
-    calendar, geometry, roofs, overdue = {}, {}, {}, {}
+    calendar, geometry, roofs, facades, overdue = {}, {}, {}, {}, {}
     for stem, path in plans.items():
         scene, manager = load(path)
         calendar[stem] = calendar_golden(scene, manager)
         geometry[stem] = geometry_golden(scene)
         roofs[stem] = roof_golden(scene)
+        facades[stem] = facade_golden(scene)
         overdue[stem] = overdue_golden(scene, manager)
         if stem == "edge-cases":
             dump(GOLDEN / "presence.json", {stem: presence_golden(scene)})
@@ -695,6 +785,7 @@ def main() -> None:
     dump(GOLDEN / "calendar.json", calendar)
     dump(GOLDEN / "geometry.json", geometry)
     dump(GOLDEN / "roofs.json", {stem: found for stem, found in roofs.items() if found})
+    dump(GOLDEN / "facades.json", {stem: found for stem, found in facades.items() if found})
 
     first_logged = next(iter(json.loads(
         plans["raised-bed.de"].read_text(encoding="utf-8"))["harvest_logs"]))
@@ -727,4 +818,5 @@ def main() -> None:
     dump(ROOT / "src" / "data" / "colors.json", colors())
 
 
-main()
+if __name__ == "__main__":
+    main()

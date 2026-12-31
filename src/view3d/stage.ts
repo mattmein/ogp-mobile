@@ -65,6 +65,7 @@ export class Stage {
   private ground: Layer | null = null;
   private plants: PlantLayer | null = null;
   private spots = new Map<string, Spot>();
+  private tops: Vector3[] = [];
   private readonly mark: Mesh[] = [];
   private frame = 0;
   private size = { width: 1, height: 1 };
@@ -136,9 +137,10 @@ export class Stage {
     this.shine();
   }
 
-  /** What is to fit into the view, also of plants that are not there this month. */
-  setSpots(spots: Map<string, Spot>): void {
+  /** What is to fit into the view, also of plants that are not there this month, and the tops of the buildings. */
+  setSpots(spots: Map<string, Spot>, tops: Vector3[]): void {
     this.spots = spots;
+    this.tops = tops;
   }
   setPlants(plants: PlantLayer): void {
     this.plants?.dispose();
@@ -204,8 +206,9 @@ export class Stage {
     for (const x of [part.minX, part.maxX]) {
       for (const y of [part.minY, part.maxY]) points.push(new Vector3(x, y, 0));
     }
-    for (const { x, y, z, height } of this.spots.values()) {
-      if (x >= part.minX && x <= part.maxX && y >= part.minY && y <= part.maxY) points.push(new Vector3(x, y, z + height));
+    const plants = [...this.spots.values()].map(({ x, y, z, height }) => new Vector3(x, y, z + height));
+    for (const top of [...plants, ...this.tops]) {
+      if (top.x >= part.minX && top.x <= part.maxX && top.y >= part.minY && top.y <= part.maxY) points.push(top.clone());
     }
     const from = new Vector3(...this.light.eye).normalize();
     const right = new Vector3().crossVectors(this.camera.up, from).normalize();

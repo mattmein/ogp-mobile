@@ -14,6 +14,7 @@ import {
   Vector3,
 } from 'three';
 import type { Point } from '../core/geometry';
+import { BARE, numberOf, type Surface } from './surfaces';
 
 export type Vec = readonly [number, number, number];
 
@@ -62,16 +63,29 @@ const twice = <A extends Float32Array | Uint16Array | Int8Array>(old: A): A => {
 /**
  * `isFine` is for the cinema view: more corners, and normals that make a shape look round.
  * Colours and normals are packed, for a garden may have a million corners; they take whole
- * words of four bytes, or the graphics card would have to repack them.
+ * words of four bytes, or the graphics card would have to repack them. `hasSurfaces` is for the
+ * ground and the buildings of the cinema view: each corner also knows what it is made of.
  */
 export class Mesh {
   private corners = 0;
   private positions = new Float32Array(FIRST * 3);
   private colors = new Uint16Array(FIRST * 4);
   private normals: Int8Array | null;
+  /** Along the rows of a pattern and across them, in cm, and its number. */
+  private places: Float32Array | null;
+  private surface: Surface = BARE;
 
-  constructor(readonly isFine = false) {
+  constructor(readonly isFine = false, hasSurfaces = false) {
     this.normals = isFine ? new Int8Array(FIRST * 4) : null;
+    this.places = hasSurfaces ? new Float32Array(FIRST * 3) : null;
+  }
+
+  /** Everything drawn meanwhile is made of this. */
+  paint(surface: Surface, draw: () => void): void {
+    const before = this.surface;
+    this.surface = surface;
+    draw();
+    this.surface = before;
   }
 
   get triangles(): number {
@@ -84,6 +98,7 @@ export class Mesh {
     geometry.setAttribute('position', new BufferAttribute(this.positions.slice(0, n * 3), 3));
     geometry.setAttribute('color', new BufferAttribute(this.colors.slice(0, n * 4), 4, true));
     if (this.normals) geometry.setAttribute('normal', new BufferAttribute(this.normals.slice(0, n * 4), 4, true));
+    if (this.places) geometry.setAttribute('surface', new BufferAttribute(this.places.slice(0, n * 3), 3));
     return geometry; // without normals the material is flat shaded
   }
 
@@ -107,6 +122,7 @@ export class Mesh {
       this.positions = twice(this.positions);
       this.colors = twice(this.colors);
       this.normals &&= twice(this.normals);
+      this.places &&= twice(this.places);
     }
     const i = this.corners * 4;
     const { positions, colors, normals } = this;
@@ -125,6 +141,23 @@ export class Mesh {
     this.corners += 1;
   }
 
+  /** Where the next three corners lie on their surface: rows run level, on flat ground as told. */
+  private lay(a: Vec, b: Vec, c: Vec): void {
+    if (!this.places) return;
+    const { turn = 0, isUpright, from = [0, 0, 0] } = this.surface;
+    let n = unit(cross(add(b, a, -1), add(c, a, -1)));
+    if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
+    const slope = Math.hypot(n[0], n[1]);
+    const along: Vec = slope < 0.02 ? [Math.cos(turn), Math.sin(turn), 0] : [-n[1] / slope, n[0] / slope, 0];
+    const across = cross(n, along);
+    const kind = numberOf(this.surface);
+    [a, b, c].forEach((p, i) => {
+      const at = add(p, from, -1);
+      const [u, v] = [along, across].map((axis) => at[0] * axis[0] + at[1] * axis[1] + at[2] * axis[2]) as [number, number];
+      this.places?.set(isUpright ? [v, u, kind] : [u, v, kind], (this.corners - 3 + i) * 3);
+    });
+  }
+
   /** A triangle; `normals` is one for all corners or one for each. */
   tri(a: Vec, b: Vec, c: Vec, color: Color, normals?: Vec | readonly [Vec, Vec, Vec], light = 1): void {
     let n = normals;
@@ -137,6 +170,7 @@ export class Mesh {
     this.corner(a, at(0), color, light);
     this.corner(b, at(1), color, light);
     this.corner(c, at(2), color, light);
+    this.lay(a, b, c);
   }
 
   quad(a: Vec, b: Vec, c: Vec, d: Vec, color: Color, normals?: readonly [Vec, Vec, Vec, Vec]): void {
@@ -319,7 +353,9 @@ export class Mesh {
     });
     joints.slice(1).forEach(([left, right], i) => {
       const [l, r] = joints[i] ?? [left, right];
-      this.cap([l, r, right, left], () => z1, top);
+      // The rows of a pattern follow the line.
+      const turn = Math.atan2(right.y - r.y, right.x - r.x);
+      this.paint({ ...this.surface, turn, from: [r.x, r.y, 0] }, () => this.cap([l, r, right, left], () => z1, top));
       if (z1 - z0 < 0.5) return;
       const wall = (a: Point, b: Point) => this.quad([a.x, a.y, z0], [b.x, b.y, z0], [b.x, b.y, z1], [a.x, a.y, z1], side);
       wall(left, l);

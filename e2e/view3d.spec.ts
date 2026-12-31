@@ -153,6 +153,11 @@ const cinema = (page: Page) => page.getByRole('button', { name: 'Kino', exact: t
 const grown = (page: Page) => expect(page.locator('.pv')).toHaveAttribute('aria-busy', 'false', { timeout: 20_000 });
 
 test('grows a finer garden on request and remembers that', async ({ page }) => {
+  // The graphics card's own complaints, such as a pattern it cannot read, are only written down.
+  const complaints: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') complaints.push(message.text());
+  });
   await to3D(page);
   await expect(cinema(page)).toHaveAttribute('aria-pressed', 'false');
   const plain = await picture(page);
@@ -168,6 +173,7 @@ test('grows a finer garden on request and remembers that', async ({ page }) => {
   await page.reload();
   await expect(cinema(page)).toHaveAttribute('aria-pressed', 'true');
   await grown(page);
+  expect(complaints).toEqual([]);
   await cinema(page).tap();
   await expect(cinema(page)).toHaveAttribute('aria-pressed', 'false');
 });

@@ -4,13 +4,15 @@ import {
 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { drawables } from '../src/core/geometry';
-import { parsePlan } from '../src/core/plan';
+import { parsePlan, rawsOf } from '../src/core/plan';
 import data from '../src/data/looks.json';
-import { buildGround, buildPlants, growPlants, type Layer, levelsOf, Nursery, spotsOf } from '../src/view3d/garden';
+import { buildGround, buildPlants, growPlants, gutters, type Layer, levelsOf, Nursery, ridgeTiles, ringOf, spotsOf } from '../src/view3d/garden';
 import type { Look } from '../src/view3d/looks';
 import { clip, Mesh as Model } from '../src/view3d/mesh';
 import { buildPlant, foliageOf, FORM_NAMES } from '../src/view3d/plants';
+import { roofOf } from '../src/view3d/roofs';
 import { CINEMA, PLAIN } from '../src/view3d/style';
+import { numberOf, patternOf, type SurfaceKind } from '../src/view3d/surfaces';
 
 const looks = { ...data.species, ...data.groups } as unknown as Record<string, Look>;
 const SEASONS = {
@@ -244,6 +246,88 @@ describe('the cinema view', () => {
     });
     expect(fine).toEqual(plain);
     expect(plain?.flat().filter(Boolean).length).toBeGreaterThan(trees.length * 14);
+  });
+});
+
+describe('surfaces of the cinema view', () => {
+  const day = '2027-07-15';
+  const [full] = CINEMA;
+  const surfacesOf = (name: string, style = full) => {
+    const { plan, shapes } = open(name);
+    return buildGround(plan, shapes, day, style).group.children.flatMap((child) => {
+      const surface = (child as Mesh).geometry.getAttribute('surface');
+      return surface ? [surface] : [];
+    });
+  };
+  const kindsIn = (name: string) => new Set(surfacesOf(name).flatMap((s) => Array.from({ length: s.count }, (_, i) => s.getZ(i))));
+
+  it.each<[string, SurfaceKind[]]>([
+    ['family-garden.de.ogp', ['plaster', 'tiles', 'shingles', 'boards', 'gravel', 'masonry', 'earth', 'glass']],
+    ['mediterranean-courtyard.ogp', ['flagstone', 'terracotta', 'gravel']],
+    ['modern-garden.ogp', ['slate', 'pebbles', 'plaster', 'glass']],
+    ['terraced-house-garden.ogp', ['mulch', 'boards']],
+    ['allotment.ogp', ['paving']],
+  ])('%s is made of what the plan says', (name, kinds) => {
+    const found = kindsIn(name);
+    for (const kind of kinds) expect(found.has(numberOf({ kind })), kind).toBe(true);
+  });
+
+  it('are laid out in centimetres, and the plain view has none', () => {
+    for (const name of PLANS) {
+      for (const { array } of surfacesOf(name)) expect(array.every(Number.isFinite), name).toBe(true);
+      expect(surfacesOf(name, PLAIN)).toEqual([]);
+    }
+    const wall = new Model(false, true);
+    wall.paint({ kind: 'boards', isUpright: true }, () => wall.quad([0, 0, 0], [30, 40, 0], [30, 40, 90], [0, 0, 90], new Color('#ffffff')));
+    const at = wall.geometry().getAttribute('surface');
+    const [u, v] = [0, 1].map((k) => Array.from({ length: at.count }, (_, i) => at.array[i * 3 + k] ?? 0)) as [number[], number[]];
+    expect([Math.max(...u) - Math.min(...u), Math.max(...v) - Math.min(...v)]).toEqual([expect.closeTo(90, 3), expect.closeTo(50, 3)]);
+  });
+
+  it('leaves out what is no surface to build with', () => {
+    expect(patternOf({ fill_pattern: 'GRASS' })).toBeUndefined();
+    expect(patternOf({ fill_pattern: 'SOLID' })).toBeUndefined();
+    expect(patternOf({ fill_pattern: 7 })).toBeUndefined();
+  });
+});
+
+describe('a pitched roof', () => {
+  const { plan, shapes } = open('facades.ogp');
+  const raws = rawsOf(plan);
+  const partsOf = (index: number) => {
+    const d = shapes.filter((s) => s.category === 'house')[index];
+    if (!d) throw new Error(`${index}`);
+    const [ring, raw] = [ringOf(d), raws.get(d.id) ?? {}];
+    const height = Number(raw.metadata?.object_height_cm);
+    const roof = roofOf({ kind: d.objectType, raw, ring, turn: d.turn, height, ridge: null });
+    if (!roof) throw new Error('no roof');
+    const [ridge, pipes] = [new Model(), new Model()];
+    ridgeTiles(ridge, roof, new Color('#ffffff'));
+    gutters(full.colors, pipes, ring, roof);
+    return { ring, roof, height, ridge: pointsOf(ridge.geometry()), pipes: pointsOf(pipes.geometry()) };
+  };
+  const [full] = CINEMA;
+
+  it('has its ridge tiles on top, no higher than the building', () => {
+    for (const index of [0, 1, 3]) {
+      const { ridge, height } = partsOf(index);
+      expect(ridge.length, `${index}`).toBeGreaterThan(100);
+      expect(Math.max(...ridge.map((p) => p.z)), `${index}`).toBeLessThan(height + 0.5);
+      expect(Math.min(...ridge.map((p) => p.z)), `${index}`).toBeGreaterThan(height - 25);
+    }
+  });
+
+  it('has gutters along its eaves and none across its gables', () => {
+    const { ring, pipes, roof } = partsOf(0);
+    const [xs, ys] = [ring.map((p) => p.x), ring.map((p) => p.y)];
+    const eave = Math.min(...roof.outline.map(roof.top));
+    const high = pipes.filter((p) => p.z > eave - 20);
+    // The ridge runs along x, so no gutter lies in the middle of y.
+    const middle = (Math.min(...ys) + Math.max(...ys)) / 2;
+    expect(high.length).toBeGreaterThan(50);
+    expect(Math.min(...high.map((p) => Math.abs(p.y - middle)))).toBeGreaterThan(300);
+    expect(Math.max(...pipes.map((p) => p.x)) - Math.min(...pipes.map((p) => p.x))).toBeLessThan(Math.max(...xs) - Math.min(...xs) + 80);
+    expect(Math.min(...pipes.map((p) => p.z))).toBeCloseTo(0, 5);
   });
 });
 
