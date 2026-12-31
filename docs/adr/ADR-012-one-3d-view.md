@@ -29,6 +29,8 @@ each time it was opened; and a strong tablet got no more than a phone.
   drawn, a lower one is noted: should the page run out of memory, the next visit begins with less.
 - *Coarser only while it moves.* Where a picture takes longer than 11 ms, it has fewer pixels while the view
   turns, and all of them again at rest. So a slow device no longer has a blurred garden all the time.
+  The view swings out for the same time everywhere, not for the same number of pictures, or a slow device
+  would come to rest late.
 - *Work to do is marked on every level,* since there is no plain view to switch to: on the fine levels by a ring
   around big plants and a plate under small ones. Only level 0 also pales the other plants.
 - *One place to look from,* so a change of level does not move the view.

@@ -37,6 +37,8 @@ const INK = 0x33403a;
 const SLOW = { frames: 12, few: 4, wait: 45, patience: 600 }; // ms
 /** Where drawing takes longer than this, the picture is coarser while it moves. */
 const GLIDE = { above: 11, pause: 170 }; // ms
+/** How much of a turn that is left happens within a sixtieth of a second. */
+const DAMPING = 0.12;
 const TIMED = { frames: 5, most: 150 }; // ms
 /** Where one looks from at first. */
 const EYE = [-0.4, -0.95, 0.7] as const;
@@ -89,7 +91,7 @@ export class Stage {
     this.controls.screenSpacePanning = false; // two fingers push the ground, not the sky
     this.controls.maxPolarAngle = 1.5;
     this.controls.enableDamping = !this.calm;
-    this.controls.dampingFactor = 0.12;
+    this.controls.dampingFactor = DAMPING;
     this.controls.addEventListener('change', () => this.redraw());
     this.controls.addEventListener('start', () => (this.isHome = false));
     this.sun.castShadow = true;
@@ -402,8 +404,11 @@ export class Stage {
     this.frame ||= requestAnimationFrame((now) => {
       this.frame = 0;
       this.pace(performance.now() - asked);
-      this.controls.update(); // lets the view swing out; it calls for the next frame itself
-      const isMoving = now - this.lastDrawn < this.pause;
+      const since = now - this.lastDrawn;
+      // The view swings out in the same time everywhere, however many frames that are.
+      this.controls.dampingFactor = 1 - (1 - DAMPING) ** (since / 16.7);
+      this.controls.update(); // calls for the next frame itself
+      const isMoving = since < this.pause;
       this.lastDrawn = now;
       this.draw(isMoving);
       clearTimeout(this.rest);

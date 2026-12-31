@@ -30,6 +30,11 @@ const pretend = (page: Page, ms: number) =>
     let now = 0;
     performance.now = () => (now += step);
   }, ms);
+/** A small plan, as a runner without a graphics card draws the finest level very slowly. */
+const openSmall = async (page: Page) => {
+  await page.getByRole('button', { name: 'Zu deinen Plänen' }).click();
+  await page.locator('input[type=file]').setInputFiles('tests/fixtures/plans/balcony.ogp');
+};
 const noteOf = (page: Page) => page.evaluate(() => localStorage.getItem('ogp-mobile.detail'));
 const setNote = (page: Page, note: string) => page.evaluate((text) => localStorage.setItem('ogp-mobile.detail', text), note);
 /** `below`: how far below the middle, as a share of the height. */
@@ -167,6 +172,8 @@ test('takes over colours given on the desktop, also in 2D', async ({ page }) => 
 });
 
 test('finds out how much detail the device can draw, and remembers it', async ({ page }) => {
+  test.slow(); // where there is no graphics card
+  await openSmall(page);
   await setNote(page, ' '); // as on a first visit
   await pretend(page, 1);
   await to3D(page);
@@ -180,12 +187,13 @@ test('finds out how much detail the device can draw, and remembers it', async ({
     performance.now = () => (now += 90);
   });
   await page.reload();
-  await expect(view(page)).toHaveAttribute('data-level', '0', { timeout: 30_000 });
+  await expect(view(page)).toHaveAttribute('data-level', '0', { timeout: 60_000 });
   await grown(page);
   expect(await noteOf(page)).toMatch(/^0 \d+$/);
 });
 
 test('draws a fine garden with its seasons, and lets a finger choose a bed', async ({ page }) => {
+  test.slow();
   // The graphics card's own complaints, such as a pattern it cannot read, are only written down.
   const complaints: string[] = [];
   page.on('console', (message) => {
@@ -212,6 +220,8 @@ test('draws a fine garden with its seasons, and lets a finger choose a bed', asy
 });
 
 test('leaves something out where the view jerks under a finger', async ({ page }) => {
+  test.slow();
+  await openSmall(page);
   await setNote(page, `2 ${FOR_EVER}`);
   await pretend(page, 0.5);
   await to3D(page);
@@ -241,6 +251,7 @@ test.describe('on a sharp screen', () => {
   test.use({ deviceScaleFactor: 2 });
 
   test('is coarser only while it moves, and only where drawing takes long', async ({ page }) => {
+    test.slow();
     await page.evaluate(() => {
       const { prototype } = WebGL2RenderingContext;
       const real = prototype.readPixels;
