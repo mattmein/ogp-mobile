@@ -22,11 +22,11 @@ A small web app for phones and tablets that opens plans made with
   You can look and tap into a greenhouse. Colours you set on the computer are used here, too.
   The *Cinema* button shows a finer garden: branching trees with single leaves, grass and warm light. It
   leaves out the coloured marks and needs more computing power.
+- **Details:** tap a plant, then *Details*: dates, harvest, variety, planting date, notes, site, care, sowing
+  and growth on a page of its own, as entered on the computer.
 - **Sun:** the sun button beside *2D | 3D* colours the 2D plan by how many hours of sun every spot gets in the
   chosen month: from blue for shade over green and yellow to orange from twelve hours on, with lines like those
   on a hiking map.
-- **Details:** tap a plant, then *Details*: dates, harvest, variety, planting date, notes, site, care, sowing
-  and growth on a page of its own, as entered on the computer.
 - **Harvest:** enter yields for plants, trees and beds. They are stored in the plan and also appear in the
   harvest report on the computer. Trees of the same kind are numbered from left to right.
 - **Journal:** record pests and diseases on plants and beds, and notes with a pin on the 2D plan, each with

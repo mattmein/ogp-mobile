@@ -25,11 +25,11 @@ Kleine Web-App für Handy und Tablet, die Pläne von
   Häuser mit Dachziegeln, Fenstern und Türen, dazu Holz, Kies und Steinplatten, wie sie im Plan stehen.
   Schwächere Geräte zeigen weniger Blätter und Gras, sehr schwache ein schlichtes Modell. Fenster und
   Türen stehen nicht im Plan: Die App setzt sie nach denselben Regeln wie Open Garden Planner am Computer.
+- **Details:** Eine Pflanze antippen, dann *Details*: Termine, Ernte, Sorte, Pflanzdatum, Notizen, Standort,
+  Pflege, Aussaat und Wuchs auf einer eigenen Seite, so wie sie am Computer eingetragen sind.
 - **Sonne:** Der Sonnenknopf neben *2D | 3D* färbt den 2D-Plan danach, wie viele Stunden Sonne jede Stelle im
   gewählten Monat bekommt: von Blau für Schatten über Grün und Gelb bis Orange ab zwölf Stunden, mit Linien
   wie auf einer Wanderkarte.
-- **Details:** Eine Pflanze antippen, dann *Details*: Termine, Ernte, Sorte, Pflanzdatum, Notizen, Standort,
-  Pflege, Aussaat und Wuchs auf einer eigenen Seite, so wie sie am Computer eingetragen sind.
 - **Ernte:** Erträge für Pflanzen, Bäume und Beete eintragen. Sie stehen danach im Plan und
   erscheinen auch am Computer im Erntebericht. Gleiche Bäume sind von links nach rechts nummeriert.
 - **Tagebuch:** Schädlinge und Krankheiten an Pflanzen und Beeten festhalten, dazu Notizen mit einer
