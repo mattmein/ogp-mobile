@@ -3,12 +3,12 @@ import {
   type BufferGeometry, Color, DoubleSide, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, type MeshLambertMaterial, Object3D, Raycaster, Vector3,
 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { drawables } from '../src/core/geometry';
+import { clip, drawables, ringOf } from '../src/core/geometry';
 import { parsePlan, rawsOf } from '../src/core/plan';
 import data from '../src/data/looks.json';
-import { buildGround, buildPlants, growPlants, gutters, type Layer, levelsOf, Nursery, ridgeTiles, ringOf, spotsOf } from '../src/view3d/garden';
+import { buildGround, buildPlants, growPlants, gutters, type Layer, levelsOf, Nursery, ridgeTiles, spotsOf } from '../src/view3d/garden';
 import type { Look } from '../src/view3d/looks';
-import { clip, Mesh as Model } from '../src/view3d/mesh';
+import { Mesh as Model } from '../src/view3d/mesh';
 import { buildPlant, foliageOf, FORM_NAMES } from '../src/view3d/plants';
 import { roofOf } from '../src/view3d/roofs';
 import { LEVELS, type Style } from '../src/view3d/style';

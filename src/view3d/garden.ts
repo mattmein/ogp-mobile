@@ -12,7 +12,7 @@ import {
   Vector3,
 } from 'three';
 import { type Area, isIn } from '../core/areas';
-import { type Bounds, boundsOf, type Drawable, type Point } from '../core/geometry';
+import { type Bounds, boundsOf, clip, type Drawable, type Point, ringOf } from '../core/geometry';
 import { ownFill, type Paint } from '../core/colors';
 import { rawsOf } from '../core/plan';
 import type { ActivityKind, IsoDate, PlanModel, RawObject } from '../core/types';
@@ -20,7 +20,7 @@ import { drawOpenings, openingsOf } from './facades';
 import { clotheBlock } from './foliage';
 import { heightOf, plantHeight, surfaceOf } from './heights';
 import { lookOf, seasonOf } from './looks';
-import { clip, Mesh, mix, shade } from './mesh';
+import { Mesh, mix, shade } from './mesh';
 import { buildPlant, type Foliage, foliageOf, PLAIN_FOLIAGE, random, slimmest } from './plants';
 import { ccw, ridgeOfGlass, type Roof, roofOf, widened } from './roofs';
 import { LEVELS, type Palette, type Style } from './style';
@@ -114,21 +114,6 @@ function layer(style: Style, isShared = false): Layer & {
       group.removeFromParent();
     },
   };
-}
-
-export function ringOf(d: Drawable, sides = 28): Point[] {
-  if (d.kind === 'polygon') return d.points;
-  if (d.kind !== 'circle' && d.kind !== 'ellipse') return [];
-  const [rx, ry] = d.kind === 'circle' ? [d.radius, d.radius] : [d.rx, d.ry];
-  const turn = d.kind === 'circle' ? 0 : (d.angle * Math.PI) / 180;
-  return Array.from({ length: sides }, (_, i) => {
-    const t = (i / sides) * 2 * Math.PI;
-    const [u, v] = [rx * Math.cos(t), ry * Math.sin(t)];
-    return {
-      x: d.center.x + u * Math.cos(turn) - v * Math.sin(turn),
-      y: d.center.y + u * Math.sin(turn) + v * Math.cos(turn),
-    };
-  });
 }
 
 const middleOf = (ring: Point[]): Point => ({

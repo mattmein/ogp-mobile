@@ -8,14 +8,15 @@ import type { Point } from '../core/geometry';
 import { desktopSpeciesFor, entriesOf, harvestNoteText } from '../core/harvest';
 import { bedLabel, plantLabel, targetLabel } from '../core/names';
 import type { PlacedNote } from '../core/notes';
-import { plantPresent, strictIsoDate } from '../core/plan';
+import { placeOf, plantPresent, strictIsoDate } from '../core/plan';
 import { ownTasksOf, tickId } from '../core/tasks';
 import { troublesOf } from '../core/troubles';
-import type { HarvestEntry, IsoDate, Lang, NoteEntry, OwnTask, Task, TroubleEntry } from '../core/types';
+import type { HarvestEntry, IsoDate, Lang, NoteEntry, OwnTask, PlanModel, Task, TroubleEntry } from '../core/types';
 import { activityNames, formatDate, formatMonth, type T } from '../i18n';
 import type { StoredPhoto } from '../store/db';
 import type { PlanSession, Snapshot } from '../store/session';
 import { recall, remember } from '../store/settings';
+import type { SunMap } from '../sun/map';
 import { AreaPicker, areaLabel } from './AreaPicker';
 import { AttentionSheet } from './AttentionSheet';
 import { CalendarView } from './CalendarView';
@@ -30,7 +31,7 @@ import { LookSheet } from './LookSheet';
 import { type NoteDraft, NoteSheet } from './NoteSheet';
 import { PhotoFolderSheet } from './PhotoFolderSheet';
 import { PlantPage } from './PlantPage';
-import { PlanView } from './PlanView';
+import { MOST_SUN, PlanView, sunColor } from './PlanView';
 import { calendarRow, harvestGroups } from './rows';
 import { SyncSheet } from './SyncSheet';
 import { needsAttention, statusText } from './status';
@@ -68,6 +69,25 @@ type Removal =
   | { kind: 'note'; targetId: string; base: NoteEntry }
   | { kind: 'task'; targetId: string; base: OwnTask };
 
+/** Which colour stands for how many hours; only those that occur. */
+function SunLegend({ map, hasPlace, lang, t }: { map: SunMap | null; hasPlace: boolean; lang: Lang; t: T }) {
+  if (!map) return <span role="status">{t(hasPlace ? 'sunWait' : 'sunNoPlace')}</span>;
+  const steps = map.bands.filter((from) => from <= MOST_SUN).map((from) => (from < MOST_SUN ? `${from}–${from + 2}` : `${from}+`));
+  return (
+    <>
+      <strong>{formatDate(map.day, lang)}</strong>
+      <span class="sun-key" role="img" aria-label={`${t('sunHours')}: ${steps.join(', ')}`}>
+        {steps.map((text, i) => (
+          <i key={text} style={`background: ${sunColor(map.bands[i] ?? 0)}`}>
+            {text}
+          </i>
+        ))}
+        h
+      </span>
+    </>
+  );
+}
+
 /** The day changes while the app sleeps in the background. */
 function useToday(): IsoDate {
   const [today, setToday] = useState(todayIso);
@@ -94,6 +114,28 @@ function useView3D(isWanted: boolean, onError: (error: unknown) => void) {
   }, [isWanted]);
   return isWanted ? view?.View : undefined;
 }
+
+/**
+ * The hours of sun on a day, or null until the first ones are known. While the next ones are worked out
+ * the last ones stay: they carry their own day.
+ */
+function useSunMap(plan: PlanModel, day: IsoDate, isWanted: boolean, onError: (error: unknown) => void): SunMap | null {
+  const [map, setMap] = useState<SunMap | null>(null);
+  useEffect(() => {
+    const place = placeOf(plan);
+    if (!isWanted || !place) return setMap(null);
+    let isStale = false;
+    import('../sun/map')
+      .then(({ sunMapOf }) => sunMapOf(plan, place, day, () => isStale))
+      .then((found) => isStale || setMap(found), onError);
+    return () => {
+      isStale = true;
+    };
+  }, [plan, day, isWanted]);
+  return map;
+}
+
+const NOTHING_DUE = new Map();
 
 export function PlanScreen(props: {
   session: PlanSession;
@@ -130,6 +172,13 @@ export function PlanScreen(props: {
   const [dimension, setDimension] = useState<Dimension>(() => (recall('plan') === '3d' ? '3d' : '2d'));
   const PlanView3D = useView3D(dimension === '3d', (error) => {
     setDimension('2d');
+    onError(error);
+  });
+  const [isSunny, setSunny] = useState(() => recall('sun') === 'on');
+  const showsSun = isSunny && dimension === '2d';
+  const middleOfMonth = `${monthStart(year, month).slice(0, 8)}15`;
+  const sun = useSunMap(plan, middleOfMonth, showsSun && tab === 'plan', (error) => {
+    setSunny(false);
     onError(error);
   });
   /** The plan shows where the plants of this date are. */
@@ -390,7 +439,6 @@ export function PlanScreen(props: {
       ]}
     />
   );
-  const middleOfMonth = `${monthStart(year, month).slice(0, 8)}15`;
   const tabButton = (name: Tab) => (
     <button
       type="button"
@@ -462,6 +510,8 @@ export function PlanScreen(props: {
                   <UiIcon name="close" size={16} />
                 </button>
               </>
+            ) : showsSun ? (
+              <SunLegend map={sun} hasPlace={placeOf(plan) !== null} lang={lang} t={t} />
             ) : (
               <>
                 <strong>{formatMonth(year, month, lang)}</strong>
@@ -481,7 +531,12 @@ export function PlanScreen(props: {
             )}
           </div>
           {dimension === '2d' || placing ? (
-            <PlanView {...picture} pins={pins} onPin={openNote} onPlace={placing && takePlace} />
+            <PlanView
+              {...picture}
+              // The colours of the work and those of the sun could not be told apart.
+              highlights={sun ? NOTHING_DUE : highlights}
+              sun={sun}
+              pins={pins} onPin={openNote} onPlace={placing && takePlace} />
           ) : PlanView3D ? (
             <PlanView3D {...picture} day={middleOfMonth} onError={onError} />
           ) : (
@@ -490,19 +545,34 @@ export function PlanScreen(props: {
             </p>
           )}
           {!placing && (
-            <Switch
-              class="dimension"
-              label={t('view')}
-              value={dimension}
-              onChange={(next) => {
-                setDimension(next);
-                remember('plan', next);
-              }}
-              options={[
-                { key: '2d', text: '2D', label: t('view2d') },
-                { key: '3d', text: '3D', label: t('view3d') },
-              ]}
-            />
+            <div class="dimension">
+              {dimension === '2d' && (
+                <button
+                  type="button"
+                  class="layer"
+                  aria-label={t('sunHours')}
+                  aria-pressed={isSunny}
+                  onClick={() => {
+                    setSunny(!isSunny);
+                    remember('sun', isSunny ? null : 'on');
+                  }}
+                >
+                  <UiIcon name="sun" />
+                </button>
+              )}
+              <Switch
+                label={t('view')}
+                value={dimension}
+                onChange={(next) => {
+                  setDimension(next);
+                  remember('plan', next);
+                }}
+                options={[
+                  { key: '2d', text: '2D', label: t('view2d') },
+                  { key: '3d', text: '3D', label: t('view3d') },
+                ]}
+              />
+            </div>
           )}
           {selectedId && (
             <InfoCard

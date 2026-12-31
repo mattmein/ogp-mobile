@@ -23,14 +23,28 @@ function yearsToMaturity(species: Dict, objectType: string): number {
   return cycle.includes('annual') && !cycle.includes('perennial') ? 150 / 365 : 3;
 }
 
-/** The measured height, or the one its measured spread implies. */
-function currentHeight(species: Dict | null, instance: Dict): number | null {
-  const measured = positive(instance.current_height_cm);
-  if (measured || !species) return measured;
-  const spread = positive(instance.current_spread_cm) ?? positive(instance.current_diameter_cm);
-  const [maxSpread, maxHeight] = [positive(species.max_spread_cm), positive(species.max_height_cm)];
-  if (!spread || !maxSpread || !maxHeight) return null;
-  return maxHeight * Math.min(1, spread / maxSpread);
+/** Its height and spread as measured, and at most. */
+const sizesOf = (species: Dict | null, instance: Dict) => ({
+  height: { now: positive(instance.current_height_cm), most: positive(species?.max_height_cm) },
+  spread: {
+    now: positive(instance.current_spread_cm) ?? positive(instance.current_diameter_cm),
+    most: positive(species?.max_spread_cm),
+  },
+});
+
+/** What was measured, or what the other measure implies, grown since it was planted; null without any. */
+function grown(raw: RawObject, day: IsoDate, what: 'height' | 'spread'): number | null {
+  const metadata = dict(raw.metadata);
+  const species = isDict(metadata.plant_species) ? metadata.plant_species : null;
+  const instance = dict(metadata.plant_instance);
+  const sizes = sizesOf(species, instance);
+  const [{ now, most }, other] = [sizes[what], sizes[what === 'height' ? 'spread' : 'height']];
+  const current = now ?? (most && other.now && other.most ? most * Math.min(1, other.now / other.most) : null);
+  if (!current || !species || !most || current >= most) return current;
+  const planted = typeof instance.planting_date === 'string' ? instance.planting_date.slice(0, 10) : '';
+  const age = (Date.parse(day) - Date.parse(planted)) / 86_400_000 / 365;
+  if (Number.isNaN(age)) return current;
+  return current + (most - current) * Math.min(1, Math.max(0, age / yearsToMaturity(species, raw.object_type ?? '')));
 }
 
 /** Null when the desktop knows no height either. */
@@ -42,15 +56,13 @@ export function heightOf(raw: RawObject, day: IsoDate): number | null {
   if (CONTAINERS.has(type)) return positive(metadata.container_height_cm) ?? DEFAULT_FILL;
   if (!PLANTS.has(type)) return heights[type] ?? null;
 
-  const species = isDict(metadata.plant_species) ? metadata.plant_species : null;
-  const instance = dict(metadata.plant_instance);
-  const current = currentHeight(species, instance);
-  const mature = positive(species?.max_height_cm);
-  if (!current) return mature;
-  const planted = typeof instance.planting_date === 'string' ? instance.planting_date.slice(0, 10) : '';
-  const age = (Date.parse(day) - Date.parse(planted)) / 86_400_000 / 365;
-  if (!species || !mature || Number.isNaN(age) || current >= mature) return current;
-  return current + (mature - current) * Math.min(1, Math.max(0, age / yearsToMaturity(species, type)));
+  return grown(raw, day, 'height') ?? positive(dict(metadata.plant_species).max_height_cm);
+}
+
+/** The radius of a plant that has been measured; null: as wide as it is drawn. */
+export function canopyOf(raw: RawObject, day: IsoDate): number | null {
+  const spread = grown(raw, day, 'spread');
+  return spread && spread / 2;
 }
 
 /** A plant always gets a height: the desktop's estimate where the plan has none. */

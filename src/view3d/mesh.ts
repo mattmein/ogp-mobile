@@ -365,14 +365,3 @@ export class Mesh {
     });
   }
 }
-
-/** The part of an outline where `side` is not negative; `side` must be linear. */
-export function clip(points: Point[], side: (p: Point) => number): Point[] {
-  return points.flatMap((b, i) => {
-    const a = points[(i + points.length - 1) % points.length] ?? b;
-    const [da, db] = [side(a), side(b)];
-    const t = da / (da - db);
-    const crossing = da >= 0 !== db >= 0 ? [{ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }] : [];
-    return db >= 0 ? [...crossing, b] : crossing;
-  });
-}

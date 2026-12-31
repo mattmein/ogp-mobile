@@ -151,7 +151,12 @@ button:disabled { cursor: default; }
 /* After the display of `.map`, which would win otherwise. */
 .pane[hidden] { display: none; }
 /* 2D or 3D: in the corner of the picture it changes. */
-.dimension { position: absolute; top: 46px; right: max(12px, env(safe-area-inset-right)); }
+.dimension { position: absolute; top: 46px; right: max(12px, env(safe-area-inset-right)); display: flex; gap: 8px; }
+.layer {
+  display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%;
+  background: color-mix(in srgb, var(--surface) 88%, transparent); box-shadow: 0 0 0 1px var(--line);
+}
+.layer[aria-pressed='true'] { background: var(--accent); color: #fff; }
 .map-wait, .pv-broken { place-self: center; padding: 24px; text-align: center; }
 /* Always one line high, or the plan would jump from month to month. */
 .legend {
@@ -160,6 +165,13 @@ button:disabled { cursor: default; }
 }
 .legend > * { display: inline-flex; align-items: center; gap: 6px; }
 .legend i, .dates i { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--act); }
+.legend .sun-key { flex: 0 1 460px; gap: 0; }
+.legend .sun-key i {
+  flex: 0 1 44px; width: auto; min-width: max-content; height: 22px; border-radius: 0;
+  font-size: .7rem; font-style: normal; line-height: 22px; text-align: center; letter-spacing: -.02em;
+}
+.legend .sun-key i:first-child { border-radius: 6px 0 0 6px; }
+.legend .sun-key i:last-of-type { border-radius: 0 6px 6px 0; margin-right: 6px; }
 .legend button {
   height: 34px; padding: 0 8px 0 12px; border-radius: 17px; background: var(--accent-soft); font-weight: 600;
 }

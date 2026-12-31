@@ -2,13 +2,13 @@
 import { Color, Vector3 } from 'three';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { isIn } from '../core/areas';
-import { boundsOf, boundsOfArea, drawables } from '../core/geometry';
+import { boundsOf, boundsOfArea, drawables, ringOf } from '../core/geometry';
 import { rawsOf } from '../core/plan';
 import type { ActivityKind, IsoDate } from '../core/types';
 import { translator } from '../i18n';
 import { recall, remember } from '../store/settings';
 import { type PlanViewProps, RoundButton } from '../ui/PlanView';
-import { buildGround, growPlants, Nursery, ringOf, spotsOf } from './garden';
+import { buildGround, growPlants, Nursery, spotsOf } from './garden';
 import { heightOf } from './heights';
 import { type Hit, Stage } from './stage';
 import { LEVELS } from './style';
