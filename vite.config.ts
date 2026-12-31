@@ -34,6 +34,6 @@ export default defineConfig({
   base: './',
   plugins: [serviceWorker()],
   // The one large chunk is three.js; it is loaded only for the 3D view.
-  build: { target: 'es2022', sourcemap: false, chunkSizeWarningLimit: 700 },
+  build: { target: 'es2022', sourcemap: false, chunkSizeWarningLimit: 750 },
   test: { include: ['tests/**/*.test.{ts,tsx}'], environment: 'node' },
 });

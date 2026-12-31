@@ -20,6 +20,11 @@ of its own (its ADR-065).
 - *Patterns are worked out by the graphics card,* from a place on the surface in centimetres that every corner
   carries. There are no pictures to load, and a plank is as wide on a small terrace as on a large one. A
   pattern too fine for the pixels fades out instead of flickering.
+- *A compost bin* (`compost.ts`, added later at the owner's request) has single slats with gaps between them,
+  nailed to posts, and is filled with dark compost that shows between the slats and from above. The desktop
+  builds it the same way. The slats are weathered, each in a tone of its own, with grain and a knot here and
+  there; a colour somebody chose tints them, and the compost stays dark. It is drawn on all levels, and takes
+  700 to 1,400 triangles, by its size.
 - *Panes show sky and garden* by a simple gradient, not a real reflection.
 - *Ridge tiles, gutters and downpipes* are real shapes. The desktop has no gutters; they are ours, on houses and
   garages with a pitched roof, and reach a hand's breadth past the eaves.

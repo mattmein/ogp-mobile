@@ -6,12 +6,12 @@ import { Color, DoubleSide, type Material, MeshDepthMaterial, MeshLambertMateria
 import { withSurfaces } from './surfaces';
 
 const PASTEL = {
-  ground: '#dfe8cd', lawn: '#cbdcae', bed: '#a98a6c', soil: '#97795d', rim: '#cdb08a', paved: '#ddd6c8', water: '#a6cedb',
+  compost: '#4d3d31', ground: '#dfe8cd', lawn: '#cbdcae', bed: '#a98a6c', soil: '#97795d', rim: '#cdb08a', paved: '#ddd6c8', water: '#a6cedb',
   house: '#efe3d0', roof: '#cb9179', glass: '#d3e8ea', wood: '#cdb08a', hedge: '#94b684', furniture: '#d8ccb8', line: '#c9b69a',
   stone: '#cfc8ba', metal: '#a9b0ac', timber: '#a98d6e',
 };
 const NATURAL: typeof PASTEL = {
-  ground: '#a3b272', lawn: '#97b062', bed: '#8f7056', soil: '#7d604a', rim: '#bf9d74', paved: '#d3cab9', water: '#8dbccb',
+  compost: '#2b211b', ground: '#a3b272', lawn: '#97b062', bed: '#8f7056', soil: '#7d604a', rim: '#bf9d74', paved: '#d3cab9', water: '#8dbccb',
   house: '#ecdfca', roof: '#c4806a', glass: '#cfe3e4', wood: '#c4a27a', hedge: '#7d9f63', furniture: '#cebd9f', line: '#bda888',
   stone: '#c0b8a8', metal: '#9aa29e', timber: '#947557',
 };

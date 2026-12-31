@@ -58,7 +58,7 @@ export function ccw(ring: Point[]): Point[] {
   return area < 0 ? points.reverse() : points;
 }
 
-const isConvex = (ring: Point[]) =>
+export const isConvex = (ring: Point[]) =>
   ring.every((a, i) => {
     const [b, c] = [next(ring, i), next(ring, i + 1)];
     const [u, v] = [minus(b, a), minus(c, b)];

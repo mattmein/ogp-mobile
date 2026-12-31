@@ -9,7 +9,7 @@ import type { Palette } from './style';
 
 const KINDS = [
   'bare', 'plaster', 'tiles', 'shingles', 'boards', 'paving', 'slate', 'terracotta', 'brick', 'flagstone', 'gravel', 'pebbles', 'masonry', 'earth',
-  'mulch', 'glass',
+  'mulch', 'glass', 'timber', 'compost',
 ] as const;
 export type SurfaceKind = (typeof KINDS)[number];
 
@@ -123,6 +123,18 @@ vec3 finish(int kind, vec2 p, float px) {
     vec2 turned = vec2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6);
     float chips = max(noise(p / vec2(6, 1.8)), noise(turned / vec2(1.8, 6)));
     return vec3(1.0 + 0.7 * (chips - 0.6) * seen(3.0, px) + 0.12 * soft, 0, 0);
+  }
+  if (kind == 16) { // one board, grey where the rain has run, with a knot here and there
+    float grain = noise(vec2(p.x / 38.0, p.y / 0.9)) - 0.5, crack = noise(vec2(p.x / 22.0, p.y / 0.5));
+    vec2 cell = vec2(45, 11), to = fract(p / cell) - 0.25 - 0.5 * vec2(hash(floor(p / cell)), hash(floor(p / cell) + 5.3));
+    float knot = 1.0 - smoothstep(0.7, 1.9, length(to * cell * vec2(0.6, 1)));
+    float tone = 1.0 + 0.34 * grain * seen(0.9, px) - 0.4 * smoothstep(0.8, 0.95, crack) * seen(0.6, px);
+    return vec3(tone * (1.0 - 0.45 * knot * step(0.45, hash(floor(p / cell) + 9.1)) * seen(2.0, px)) * (1.0 + 0.16 * soft), 0, 0);
+  }
+  if (kind == 17) { // crumbs, and some of what they were made of
+    float crumbs = noise(p / 1.7) * 0.6 + noise(p / 4.3) * 0.4;
+    float straw = smoothstep(0.8, 0.9, noise(vec2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6) / vec2(5.0, 0.7)));
+    return vec3(1.0 + 1.1 * (crumbs - 0.5) * seen(1.7, px) + 1.3 * straw * seen(1.0, px), 0, 0);
   }
   return vec3(1, 0, 0);
 }
