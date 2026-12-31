@@ -16,6 +16,7 @@ import { type Bounds, boundsOf, type Drawable, type Point } from '../core/geomet
 import { ownFill, type Paint } from '../core/colors';
 import { rawsOf } from '../core/plan';
 import type { ActivityKind, IsoDate, PlanModel, RawObject } from '../core/types';
+import { compostBin } from './compost';
 import { drawOpenings, openingsOf } from './facades';
 import { clotheBlock } from './foliage';
 import { heightOf, plantHeight, surfaceOf } from './heights';
@@ -460,6 +461,7 @@ function furniture(c: Palette, m: Mesh, d: Drawable, ring: Point[], top: number,
     m.skirt([middle.x, middle.y, top], r, top * 0.16, own(c, d.fill, new Color('#ecd9b4')), 10);
     return;
   }
+  if (d.objectType === 'COMPOST_BIN') return compostBin(c, m, ring, top, own(c, d.fill, c.wood));
   if (d.objectType === 'GARDEN_LIGHT') {
     post(m, middle, 3, top * 0.85, c.metal);
     m.bead([middle.x, middle.y, top * 0.9], 9, new Color('#f7e7b0'));
