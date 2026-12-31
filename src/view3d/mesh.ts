@@ -16,6 +16,8 @@ import {
 import type { Point } from '../core/geometry';
 import { BARE, numberOf, type Surface } from './surfaces';
 
+export { clip } from '../core/geometry';
+
 export type Vec = readonly [number, number, number];
 
 export const add = (a: Vec, b: Vec, k = 1): Vec => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
