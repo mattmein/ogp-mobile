@@ -156,7 +156,7 @@ test('grows a finer garden on request and remembers that', async ({ page }) => {
   // The graphics card's own complaints, such as a pattern it cannot read, are only written down.
   const complaints: string[] = [];
   page.on('console', (message) => {
-    if (message.type() === 'error') complaints.push(message.text());
+    if (message.type() === 'error' && /three|webgl|shader/i.test(message.text())) complaints.push(message.text());
   });
   await to3D(page);
   await expect(cinema(page)).toHaveAttribute('aria-pressed', 'false');
