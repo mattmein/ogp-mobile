@@ -39,7 +39,7 @@ const SLOW = { frames: 12, few: 4, wait: 45, patience: 600 }; // ms
 const GLIDE = { above: 11, pause: 170 }; // ms
 /** How much of a turn that is left happens within a sixtieth of a second. */
 const DAMPING = 0.12;
-const TIMED = { frames: 5, most: 150 }; // ms
+const TIMED = { frames: 3, most: 150 }; // ms
 /** Where one looks from at first. */
 const EYE = [-0.4, -0.95, 0.7] as const;
 /** Sun and sky on the lowest level and on the others; `from` is where the sun stands. */
@@ -442,7 +442,7 @@ export class Stage {
     this.isHeavy = whole > GLIDE.above;
     const moving = this.isHeavy && this.sharpness(true) < this.sharpness(false) ? timed(true) : whole;
     this.pause = Math.max(GLIDE.pause, moving * 4);
-    this.draw(false);
+    if (this.isHeavy) this.draw(false); // the last one was a coarse one
     return moving;
   }
 
