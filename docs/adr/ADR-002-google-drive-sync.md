@@ -12,8 +12,8 @@ app has no server. Facts that limit the design:
 
 **Decision.**
 
-1. *Sign-in:* redirect with `response_type=token`. The token lasts about an hour and stays in memory and
-   `sessionStorage`. `state` is checked, and the token is removed from the address at once. Google and the
+1. *Sign-in:* redirect with `response_type=token`. The token lasts about an hour (where it is kept and how it is
+   renewed: ADR-009). `state` is checked, and the token is removed from the address at once. Google and the
    OAuth BCP advise against this flow where a server exists; here the alternative would be to run one. A
    redirect instead of a pop-up, because pop-ups are unreliable in apps on the iOS home screen.
 2. *Rights:* only `drive.file`. The app sees the files that were picked in Google's dialog, nothing else.
@@ -38,7 +38,7 @@ app has no server. Facts that limit the design:
 
 **Consequences.**
 
-- About once an hour, and after closing the app, a tap on "sign in" is needed. Entries wait until then.
+- Without a sign-in nothing is synced. Entries wait on the device until then.
 - The safeguard needs Drive's revision list. Without it everything still works, but nothing is safe from
   a save made while an upload is running. With a large plan on a slow connection that is many seconds.
 - After a real collision the versions since then are downloaded once more, to find the newest save.

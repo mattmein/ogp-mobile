@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { RefObject } from 'preact';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Wanted } from '../cloud/photos';
 import type View3D from '../view3d/PlanView3D';
 import { type Area, isIn, membersOf, ORCHARD } from '../core/areas';
@@ -34,7 +35,7 @@ import { PlantPage } from './PlantPage';
 import { MOST_SUN, PlanView, sunColor } from './PlanView';
 import { calendarRow, harvestGroups } from './rows';
 import { SyncSheet } from './SyncSheet';
-import { needsAttention, statusText } from './status';
+import { needsAttention, statusText, waitingCount } from './status';
 import { TaskSheet, type TaskDraft, canHaveTask } from './TaskSheet';
 import { ownTaskAbout, readTicks, type Ticks } from './tasks';
 import { Switch } from './Switch';
@@ -46,6 +47,19 @@ import { YearView } from './YearView';
 type Tab = 'plan' | 'calendar' | 'harvest' | 'journal';
 type Dimension = '2d' | '3d';
 type Span = 'month' | 'year';
+/** What somebody looks at. It outlasts the way to Google and back. */
+export interface View {
+  tab: Tab;
+  shown: Month;
+  area: Area;
+  selectedId: string | null;
+  sought: Task | null;
+  /** How far the list is scrolled down, in pixels. */
+  scrolled: number;
+}
+/** Who ticks off one thing after the other is not interrupted. */
+const PAUSE_MS = 1500;
+
 type Open =
   | { sheet: 'areas' | 'sync' | 'attention' }
   | { sheet: 'folder'; wanted: Wanted }
@@ -141,8 +155,12 @@ export function PlanScreen(props: {
   session: PlanSession;
   lang: Lang;
   t: T;
+  /** Read at the start, then kept up to date. */
+  view: RefObject<View | null>;
   onBack: () => void;
   onSignIn: () => void;
+  /** The access to Google has ended while nothing is being entered. `isOver`: something is by now. */
+  onRenew: (isOver: () => boolean) => void;
   onExport: () => void;
   /** `isNew`: there is no such folder yet. */
   onFolder: (wanted: Wanted, isNew: boolean) => void;
@@ -154,16 +172,17 @@ export function PlanScreen(props: {
   const today = useToday();
   const thisMonth = { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) };
 
-  const [tab, setTab] = useState<Tab>('plan');
-  const [shown, setShown] = useState<Month>(thisMonth);
+  const { view } = props;
+  const [tab, setTab] = useState<Tab>(() => view.current?.tab ?? 'plan');
+  const [shown, setShown] = useState<Month>(() => view.current?.shown ?? thisMonth);
   const { year, month } = shown;
   // Only the choice at a switch is kept for the next start, not where a tap in the chart leads.
   const [span, setSpan] = useState<Span>(() => (recall('calendar') === 'year' ? 'year' : 'month'));
   const showsChart = tab === 'calendar' && span === 'year';
   /** Where the months stand, for the strip and the chart: changing between them moves nothing. */
   const place = useRef<number | null>(null);
-  const [chosen, setArea] = useState<Area>(null);
-  const [selectedId, select] = useState<string | null>(null);
+  const [chosen, setArea] = useState<Area>(() => view.current?.area ?? null);
+  const [selectedId, select] = useState<string | null>(() => view.current?.selectedId ?? null);
   const [isDetailed, setDetailed] = useState(false);
   const setSelected = (id: string | null) => {
     select(id);
@@ -182,10 +201,25 @@ export function PlanScreen(props: {
     onError(error);
   });
   /** The plan shows where the plants of this date are. */
-  const [sought, setSought] = useState<Task | null>(null);
+  const [sought, setSought] = useState<Task | null>(() => view.current?.sought ?? null);
   const [open, setOpen] = useState<Open | null>(null);
   /** What the next tap in the plan is for. */
   const [placing, setPlacing] = useState<'trouble' | 'note' | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const scrolled = view.current?.scrolled ?? 0;
+  view.current = { tab, shown, area: chosen, selectedId, sought, scrolled };
+  useLayoutEffect(() => pane.current?.scrollTo(0, scrolled), []);
+
+  const isIdle = !open && !placing && !isDetailed;
+  useEffect(() => {
+    if (snapshot.status !== 'auth' || !isIdle) return;
+    let isOver = false;
+    const timer = setTimeout(() => props.onRenew(() => isOver), waitingCount(stored) ? PAUSE_MS : 0);
+    return () => {
+      isOver = true;
+      clearTimeout(timer);
+    };
+  }, [snapshot, isIdle]); // the snapshot, not its status: every sync that fails is a new chance
 
   // A sync can bring a plan without the bed that is on the screen.
   const isThere = plan.bedById.has(chosen ?? '') || (chosen === ORCHARD && membersOf(plan, ORCHARD).length > 0);
@@ -602,7 +636,12 @@ export function PlanScreen(props: {
             />
           )}
         </main>
-        <div class={`pane ${showsChart ? 'chart-pane' : 'scroll'}`} hidden={tab === 'plan'}>
+        <div
+          ref={pane}
+          class={`pane ${showsChart ? 'chart-pane' : 'scroll'}`}
+          hidden={tab === 'plan'}
+          onScroll={({ currentTarget }) => view.current && (view.current.scrolled = currentTarget.scrollTop)}
+        >
           {!canEnter && (
             <p class="note newer">{t(plan.readOnly ? 'newerFile' : 'viewerFile')}</p>
           )}

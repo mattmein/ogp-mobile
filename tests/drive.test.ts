@@ -17,6 +17,12 @@ const failure = async (promise: Promise<unknown>): Promise<DriveError> => {
 };
 
 describe('reading', () => {
+  it('knows whose Drive it is', async () => {
+    const { drive, ben } = setUp();
+    expect(await ben.accountEmail()).toBe('ben@garten.example');
+    expect(drive.log[0]?.url.searchParams.get('fields')).toBe('user(emailAddress)');
+  });
+
   it('describes a file for the user who asks', async () => {
     const { file, anna, ben } = setUp();
     expect(await anna.getMeta(file.id)).toMatchObject({

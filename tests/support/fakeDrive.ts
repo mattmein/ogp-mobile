@@ -26,7 +26,7 @@ export interface FakeRequest {
   user: string;
   method: string;
   url: URL;
-  kind: 'list' | 'meta' | 'download' | 'revisions' | 'revision' | 'update' | 'folder' | 'photo';
+  kind: 'about' | 'list' | 'meta' | 'download' | 'revisions' | 'revision' | 'update' | 'folder' | 'photo';
   headers: Headers;
   body: string;
   bytes: Buffer;
@@ -150,6 +150,7 @@ export class FakeDrive {
   private kindOf(method: string, { pathname, searchParams }: URL): FakeRequest['kind'] {
     if (method === 'PATCH') return 'update';
     if (method === 'POST') return pathname.startsWith('/upload/') ? 'photo' : 'folder';
+    if (pathname.endsWith('/about')) return 'about';
     if (pathname.endsWith('/files')) return 'list';
     if (pathname.endsWith('/revisions')) return 'revisions';
     if (pathname.includes('/revisions/')) return 'revision';
@@ -186,6 +187,7 @@ export class FakeDrive {
   private serve(request: FakeRequest): Response {
     const { user, kind, url, body, headers } = request;
     if (!user || this.expired.has(user)) return refuse(401, 'authError');
+    if (kind === 'about') return json({ user: { emailAddress: `${user}@garten.example` } });
     if (kind === 'list') {
       const q = url.searchParams.get('q') ?? '';
       const name = /^name = '((?:[^'\\]|\\.)*)' and trashed = false$/.exec(q)?.[1]?.replace(/\\(.)/g, '$1');

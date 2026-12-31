@@ -1,13 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { FakeDrive, type FakeFile } from '../tests/support/fakeDrive';
-import { playGoogle } from './google';
+import { type FakeGoogle, playGoogle } from './google';
 
 test.use({ serviceWorkers: 'block' });
 
 const NOON = '2027-07-10T12:00:00+02:00';
 let drive: FakeDrive;
 let file: FakeFile;
+/** Of the device that was opened last. */
+let google: FakeGoogle;
 
 test.beforeEach(() => {
   drive = new FakeDrive();
@@ -30,7 +32,7 @@ async function openShared(
   user: string,
   expected = 'Gespeichert',
 ): Promise<Page> {
-  await playGoogle(context, { drive, user, picks: file });
+  google = await playGoogle(context, { drive, user, picks: file });
   const page = await context.newPage();
   await page.clock.setFixedTime(new Date(NOON));
   await page.goto('./');
@@ -123,15 +125,118 @@ test('does not leave the app for Google without a network', async ({ context }) 
   await expect(page.getByRole('alert')).toHaveText('Keine Verbindung.');
 });
 
-test('an expired sign-in keeps the entry and comes back to the plan', async ({ context }) => {
+const twoHoursLater = (page: Page) => page.clock.setFixedTime(new Date('2027-07-10T14:00:00+02:00'));
+const asks = () => google.asked.map(({ prompt, login_hint }) => [prompt, login_hint]);
+/** The phone comes out of the pocket. */
+const wake = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+test('renews an expired sign-in without a question, and shows what was there before', async ({ context }) => {
   const page = await openShared(context, 'anna');
-  await page.clock.setFixedTime(new Date('2027-07-10T14:00:00+02:00'));
-  await enter(page, '5');
+  await page.setViewportSize({ width: 390, height: 380 }); // the list has to be longer than the screen
+  await page.getByRole('button', { name: 'Ganzer Garten' }).click();
+  await page.getByRole('dialog').getByRole('button').nth(2).click();
+  const area = await page.locator('.area').textContent();
+  await page.getByRole('button', { name: /^September 2027/ }).click();
+  await twoHoursLater(page);
+  const list = page.locator('.pane.scroll');
+  const scrolled = () => list.evaluate((pane) => pane.scrollTop);
+  await page.getByRole('button', { name: 'Ernte eintragen: Radieschen' }).click();
+  await page.getByLabel('Menge').fill('5');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await list.evaluate((pane) => pane.scrollTo(0, 40));
+  expect(await scrolled()).toBe(40);
+  await expect.poll(asks).toEqual([['select_account', undefined], ['none', 'anna@garten.example']]);
+  await expect(status(page)).toHaveText('Gespeichert');
+  expect(amounts()).toEqual([5]);
+  await expect(page.getByRole('tab', { name: 'Ernte' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.area')).toHaveText(area ?? '');
+  expect(await scrolled()).toBe(40);
+  await expect(page.getByRole('button', { name: /^September 2027/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('is still signed in after the app was closed', async ({ context }) => {
+  const first = await openShared(context, 'anna');
+  await first.close();
+  // Within the hour nobody asks Google, later the app does so on its own.
+  const second = await context.newPage();
+  await second.clock.setFixedTime(new Date('2027-07-10T12:30:00+02:00'));
+  await second.goto('./');
+  await expect(status(second)).toHaveText('Gespeichert');
+  expect(google.asked).toHaveLength(1);
+  await second.close();
+  const third = await context.newPage();
+  await twoHoursLater(third);
+  await third.goto('./');
+  await expect(status(third)).toHaveText('Gespeichert');
+  await expect(third.getByRole('heading', { level: 1 })).toHaveText('Garten');
+  expect(asks()).toEqual([['select_account', undefined], ['none', 'anna@garten.example']]);
+});
+
+test('waits with the renewal until an entry is finished', async ({ context }) => {
+  const page = await openShared(context, 'anna');
+  await page.getByRole('button', { name: 'Ernte eintragen: Radieschen' }).click();
+  await page.getByLabel('Menge').fill('7');
+  await twoHoursLater(page);
+  await wake(page);
+  await expect(status(page)).toHaveText('Anmelden zum Abgleichen');
+  await page.waitForTimeout(500);
+  expect(google.asked).toHaveLength(1);
+  await expect(page.getByLabel('Menge')).toHaveValue('7');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(status(page)).toHaveText('Gespeichert');
+  expect(google.asked).toHaveLength(2);
+  expect(amounts()).toEqual([7]);
+});
+
+test('stays in the app while Google is out of reach, and tries again later', async ({ context }) => {
+  const page = await openShared(context, 'anna');
+  google.isThere = false;
+  await twoHoursLater(page);
+  await enter(page, '3');
   await expect(status(page)).toHaveText('1 noch nicht gespeichert');
+  await page.reload();
+  await expect(status(page)).toHaveText('1 noch nicht gespeichert');
+  expect(google.asked).toHaveLength(1);
+  google.isThere = true;
+  await wake(page);
+  await expect(status(page)).toHaveText('Gespeichert');
+  expect(google.asked).toHaveLength(2);
+  expect(amounts()).toEqual([3]);
+});
+
+test('asks for a tap when Google has signed out, keeps the entry and comes back to the plan', async ({ context }) => {
+  const page = await openShared(context, 'anna');
+  google.isSignedIn = false;
+  await twoHoursLater(page);
+  await enter(page, '5');
+  await expect.poll(asks).toHaveLength(2);
+  await expect(status(page)).toHaveText('1 noch nicht gespeichert');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  // Once is enough: it does not leave again and again.
+  await wake(page);
+  await page.reload();
+  await expect(status(page)).toHaveText('1 noch nicht gespeichert');
+  expect(google.asked).toHaveLength(2);
   await status(page).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Garten');
   await expect(status(page)).toHaveText('Gespeichert');
   expect(amounts()).toEqual([5]);
+  expect(asks().at(-1)).toEqual([undefined, 'anna@garten.example']);
+});
+
+test('signs out for good', async ({ context }) => {
+  const page = await openShared(context, 'anna');
+  await page.getByRole('button', { name: 'Zu deinen Plänen' }).click();
+  await page.getByRole('button', { name: 'Abmelden' }).click();
+  await expect(page.getByRole('button', { name: 'Abmelden' })).toHaveCount(0);
+  await twoHoursLater(page);
+  await page.getByRole('button', { name: /^Garten/ }).click();
+  await expect(status(page)).toHaveText('Anmelden zum Abgleichen');
+  await page.reload();
+  await expect(status(page)).toHaveText('Anmelden zum Abgleichen');
+  expect(google.asked).toHaveLength(1);
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('garten.example');
 });
 
 test('offers to repeat what the desktop has overwritten', async ({ context }) => {
